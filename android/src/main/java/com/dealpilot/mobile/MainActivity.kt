@@ -55,6 +55,10 @@ class MainActivity : Activity() {
         button("千问设置") { settings() }
         button("屏幕辅助") { AccessibilitySetup.show(this) }
         button("检查运行") { checkRuntime() }
+        button("显示进度") {
+            if (PhoneAccessibilityService.instance == null) toast("请先开启屏幕辅助")
+            else { MobileService.send(this, "show_progress"); toast("已开启悬浮进度，切回购物应用即可查看") }
+        }
         root.addView(buttons)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
