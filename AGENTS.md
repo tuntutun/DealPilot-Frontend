@@ -1,3 +1,9 @@
-# Delivery workflow
+# Mobile unplugged app delivery workflow
 
-Use a feature or fix branch. Run relevant checks, merge into `test`, then build and deploy the merged revision to the test phone. Report device checks separately from local tests. Never deploy an unmerged working copy.
+This repository is part of the Android unplugged app, alongside `DealPilot-BaXianAPP-Frontend`, `DealPilot-BaXianAPP-Algorithm`, and `DealPilot-BaXianAPP-Backend`. Each repository has its own remote `test` branch. Desktop repositories and the original `DealPilot-Vision2` are historical sources, not this app's delivery targets.
+
+1. Make changes in a feature or fix branch of the corresponding mobile repository. Run the relevant checks.
+2. Merge into local `test`, publish that `test` to its own GitHub remote, and verify the remote commit. A local merge alone is insufficient. If publication or remote verification fails, do not deploy.
+3. The backend's `repositories.lock.json` must pin frontend and algorithm commits already published on their own remote `test` branches. Merge and publish any lock change through the backend's `test` as well.
+4. Only after remote publication has been verified, build from clean backend `test` and its pinned mobile component versions. Deploy that exact artifact to the test phone. Never deploy a working copy or an unpublished commit.
+5. Record the three repository commits, remote verification, build result, installed artifact, and device checks. Distinguish local regression checks from real-device validation. Do not report installation or startup checks as full shopping-flow validation.
