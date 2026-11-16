@@ -20,7 +20,7 @@
     view: 'new', tasks: [], task: null, taskId: null, taskToken: 0, roles: [], runtime: {}, archivedView: false, bulkArchiveBusy: false,
     events: new Map(), taskEvents: [], filterTaskEvents: [], eventCursor: 0, eventId: null,
     experiences: [], experience: null, experienceId: null, versions: [], experienceToken: 0,
-    editing: null, revision: null, uploads: [], busyControls: new Set(), handoffNotes: new Map(), handoffQueries: new Map(),
+    editing: null, revision: null, uploads: [], busyControls: new Set(), handoffNotes: new Map(), handoffQueries: new Map(), handoffUploads: new Map(),
     handoffSignature: '', manualObservations: new Map(), stream: null, streamRetry: null,
     streamFailures: 0, streamConnected: false, refreshTimer: null, online: false, pendingLibraryRefresh: false,
   };
@@ -473,32 +473,41 @@
     if (request.type === 'choose_product_goal' || request.type === 'clarify' && task.context?.runtime?.stage === 'demand') {
       const query = state.handoffQueries.has(key) ? state.handoffQueries.get(key) : task.input?.text || '';
       panel.innerHTML = ProductProposal.render(request, {busy, note, query});
+      panel.innerHTML += HandoffSupplement.render(state.handoffUploads.get(key), {busy});
       return;
     }
     panel.innerHTML = `<div class="handoff-header"><span class="handoff-symbol" aria-hidden="true">↳</span><div><h2>${escape(request.title || '需要你确认')}</h2><p>${escape(asText(reviewFeedback ? reviewFeedback.headline : request.instructions || '请按本次要求完成操作，再明确继续。'))}</p></div></div><div class="handoff-state-meta"><span>${escape(platforms[request.platform] || request.platform || '')}</span><span>设备自动操作已交还人工</span></div>${CartQuoteReview.render(reviewFeedback)}${choose ? `<div class="candidate-list">${options.length ? options.map((option, index) => `<article class="candidate-card"><span class="candidate-rank">${index + 1}</span><div class="candidate-body"><h3 class="candidate-title">${escape(option.title || option.id)}</h3><p class="candidate-shop">${escape(option.shop || '店铺未识别')}</p>${option.attributes || option.visible_attributes ? `<p class="candidate-attributes">${escape(attributeText(option.attributes || option.visible_attributes))}</p>` : ''}<p class="candidate-reason">${escape(option.reason || '')}</p><div><span class="candidate-price">${escape(option.price_text || '价格未记录')}</span>${typeof option.score === 'number' ? ` <span class="candidate-score">相关度 ${escape(option.score)}</span>` : ''}</div></div><button class="button secondary" data-choose-candidate="${escape(option.id)}"${busy ? ' disabled' : ''}>选这款</button></article>`).join('') : blank('候选列表为空，暂时无法选择。请查看事件并联系运行器处理。')}</div>` : ''}<div class="handoff-note"><label for="handoff-note" class="field-label">${request.type === 'clarify' ? '你的补充' : '补充说明'} <span class="optional">${request.type === 'clarify' ? '请填写后继续' : '可选'}</span></label><textarea id="handoff-note" rows="2" maxlength="10000" placeholder="${request.type === 'clarify' ? '填写运行器需要澄清的信息' : '记录手机上已完成的操作或发现的问题'}">${escape(note)}</textarea></div>${choose ? '<p class="small muted">选择会按本次候选 ID 恢复任务；需要改规格与加购时仍会再次明确交接。</p>' : `<div class="handoff-actions"><span class="small">请先在手机上完成上方要求。</span><button class="button primary" id="continue-task"${busy ? ' disabled' : ''}>${request.type === 'clarify' ? '提交补充并继续' : '已完成，继续任务'}</button></div>`}`;
+    if (!choose) {
+      panel.innerHTML += HandoffSupplement.render(state.handoffUploads.get(key), {busy});
+      const button = $('continue-task');
+      if (button) button.textContent = note.trim() || (state.handoffUploads.get(key) || []).length ? '理解补充并继续' : button.textContent;
+    }
   }
 
   async function controlTask(action, candidateId) {
     const task = state.task;
     if (!task || state.busyControls.has(task.id)) return;
     const note = state.handoffNotes.get(handoffKey()) || '';
+    const supplementKey = handoffKey(), supplementFiles = state.handoffUploads.get(supplementKey) || [];
     let directPayload;
     if (action === 'direct_search') {
       try { directPayload = ProductProposal.directSearchPayload($('direct-search-query')?.value, note); }
       catch (error) { toast(error.message, true); $('direct-search-query')?.focus(); return; }
     }
-    if (action === 'continue' && task.manual_request && task.manual_request.type === 'clarify' && !note.trim()) { toast('请先填写补充说明。', true); $('handoff-note').focus(); return; }
-    if (action === 'continue' && task.manual_request?.type === 'choose_product_goal' && !note.trim()) { toast('请选择商品目标，或填写修改需求后重新检索。', true); $('handoff-note').focus(); return; }
+    if (action === 'continue' && task.manual_request && task.manual_request.type === 'clarify' && !note.trim() && !supplementFiles.length) { toast('请先填写补充说明或上传截图。', true); $('handoff-note').focus(); return; }
+    if (action === 'continue' && task.manual_request?.type === 'choose_product_goal' && !note.trim() && !supplementFiles.length) { toast('请选择商品目标，或补充文字、截图后重新检索。', true); $('handoff-note').focus(); return; }
     if ((action === 'choose' || action === 'continue' || action === 'direct_search') && !task.manual_request) { toast('当前没有待处理的人工请求，请刷新任务。', true); return; }
     state.busyControls.add(task.id);
     renderLive();
     try {
       const goalChoice = action === 'choose' && task.manual_request?.type === 'choose_product_goal';
       const payload = directPayload || (goalChoice ? ProductProposal.selectionPayload(task.manual_request, candidateId, note) : {action, note});
+      if (action === 'continue' && supplementFiles.length) payload.images = await Promise.all(supplementFiles.map(item => readFile(item.file)));
       if (action === 'finish_platform' || action === 'compare_next') payload.quote_id = task.context?.[String(task.side || 'SOURCE').toLowerCase() + '_quote']?.id;
       if (candidateId && !goalChoice) payload.candidate_id = candidateId;
       const updated = await api(`/api/tasks/${pathId(task.id)}/control`, {method: 'POST', body: payload});
       updateTask(updated);
+      if (action === 'continue') state.handoffUploads.delete(supplementKey);
       renderTasks();
       await loadTaskEvents(task.id);
       toast({pause: '已请求暂停', resume: '已请求恢复运行', cancel: '已请求取消任务', reselect: '已返回本轮候选', choose: '已提交所选候选', continue: '已提交继续指令', direct_search: '开始按关键词搜索', finish_platform: '已保留报价并结束', compare_next: '开始其他平台比价'}[action]);
@@ -943,7 +952,24 @@
       if (event.target.id === 'handoff-note') state.handoffNotes.set(handoffKey(), event.target.value);
       if (event.target.id === 'direct-search-query') state.handoffQueries.set(handoffKey(), event.target.value);
     });
+    document.addEventListener('change', event => {
+      if (event.target.id !== 'handoff-images') return;
+      try {
+        const key = handoffKey();
+        state.handoffUploads.set(key, HandoffSupplement.validate(event.target.files, state.handoffUploads.get(key)));
+        state.handoffSignature = '';
+        renderHandoff();
+      } catch (error) { toast(error.message, true); }
+    });
     document.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove-supplement]');
+      if (remove && !remove.disabled) {
+        const key = handoffKey();
+        state.handoffUploads.set(key, (state.handoffUploads.get(key) || []).filter((_, index) => index !== Number(remove.dataset.removeSupplement)));
+        state.handoffSignature = '';
+        renderHandoff();
+        return;
+      }
       const node = event.target.closest('[data-view], [data-task-id], [data-task-archive], [data-close-dialog], [data-remove-image], [data-event-id], [data-open-event], [data-role-id], [data-experience-id], [data-revision-id], [data-choose-candidate], [data-choose-product-goal], #direct-search-task, #continue-task, #edit-experience');
       if (!node || node.disabled) return;
       if (node.id === 'direct-search-task') { run(() => controlTask('direct_search')); return; }
