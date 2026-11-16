@@ -12,7 +12,7 @@
   const labels = {new: '新建任务', live: '任务控制台', events: '事件与耗时', library: '经验库'};
   const platforms = {AUTO: '自动判断', ANY: '全部平台', JD: '京东', TAOBAO_FAMILY: '淘宝 / 天猫', UNKNOWN: '待确认'};
   const phases = [['DEMAND', '理解需求'], ['SEARCH', '搜索'], ['CANDIDATES', '候选'], ['CHOOSE', '选款'], ['DETAIL', '详情'], ['DETAIL_OFFER', '优惠'], ['USER_CART', '人工加购'], ['CART', '核价'], ['PLATFORM_REVIEW', '本平台策略'], ['COMPARE', '报价汇总'], ['DONE', '完成']];
-  const statusNames = {QUEUED: '排队中', RUNNING: '运行中', ACTIVE: '运行中', PAUSED: '已暂停', WAITING_HUMAN: '等待你操作', HUMAN_WAIT: '等待你操作', WAITING_USER: '等待你操作', NEEDS_HUMAN: '等待你操作', DONE: '已完成', COMPLETED: '已完成', PARTIAL: '部分完成', FAILED: '失败', ERROR: '错误', CANCELLED: '已取消', CANCELED: '已取消', IDLE: '空闲', READY: '就绪', SUCCESS: '成功', UNAVAILABLE: '不可用', MODEL_UNREACHABLE: '角色模型调用失败', NOT_TESTED: '角色模型待验证'};
+  const statusNames = {QUEUED: '排队中', RUNNING: '运行中', ACTIVE: '运行中', PAUSED: '已暂停', WAITING_HUMAN: '等待你操作', HUMAN_WAIT: '等待你操作', WAITING_USER: '等待你操作', NEEDS_HUMAN: '等待你操作', DONE: '已完成', COMPLETED: '已完成', PARTIAL: '部分完成', FAILED: '失败', ERROR: '错误', CANCELLED: '已取消', CANCELED: '已取消', IDLE: '空闲', READY: '就绪', SUCCESS: '成功', UNAVAILABLE: '不可用', MODEL_UNREACHABLE: '角色模型调用失败', MODEL_OUTPUT_INVALID: '模型返回格式异常', NOT_TESTED: '角色模型待验证'};
   const experienceTypes = {prompt: '提示词', skill: '技能', navigation: '导航', model_rule: '模型规则'};
   const experienceStatuses = {draft: '草稿', session_verified: '会话已验证', active: '已启用', disabled: '已停用'};
   const terminal = status => ['DONE', 'COMPLETED', 'PARTIAL', 'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'].includes(String(status).toUpperCase());
