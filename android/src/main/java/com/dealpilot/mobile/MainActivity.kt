@@ -22,6 +22,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
         root.addView(state)
         val buttons = LinearLayout(this)
         fun button(label: String, action: () -> Unit) { buttons.addView(Button(this).apply { text = label; textSize = 12f; setOnClickListener { action() } }, LinearLayout.LayoutParams(0, 48.dp(), 1f)) }
-        button("豆包设置") { settings() }
+        button("模型设置") { settings() }
         button("屏幕辅助") { AccessibilitySetup.show(this) }
         button("检查运行") { checkRuntime() }
         button("显示进度") {
@@ -72,7 +73,7 @@ class MainActivity : Activity() {
                     view.evaluateJavascript("""(() => {
                         document.title = 'DealPilot 手机测试版';
                         const caption = document.querySelector('.sidebar-bottom p');
-                        if (caption) caption.textContent = '手机本地运行 · 直连豆包 API';
+                        if (caption) caption.textContent = '豆包处理页面 · 千问联网搜索';
                         const footer = document.querySelector('.main-footer span:last-child');
                         if (footer) footer.textContent = '手机本地任务 · 可追溯记录';
                     })()""", null)
@@ -140,45 +141,78 @@ class MainActivity : Activity() {
             accessibility.optBoolean("registered") -> "未开启（已下载的应用中）"
             else -> "系统未识别"
         }
-        state.text = "${info.optString("model")} · ${if (info.optBoolean("configured")) "API 已配置" else "请先填写 API Key"} · 屏幕辅助$permissionState"
+        val search = controller.searchVault.publicInfo()
+        state.text = "${info.optString("model")} · ${if (info.optBoolean("configured")) "豆包已配置" else "豆包待配置"} · 千问搜索${if (search.optBoolean("configured")) "已配置" else "待配置"} · 屏幕辅助$permissionState"
     }
     private fun settings() {
         val config = controller.vault.load()
+        val searchConfig = controller.searchVault.load()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 10, 36, 10) }
+        fun heading(label: String) { content.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 20, 0, 12) }) }
         fun field(label: String, value: String, secret: Boolean = false): EditText {
             content.addView(TextView(this).apply { text = label; textSize = 13f })
             val edit = EditText(this).apply { setText(value); isSingleLine = true
                 inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
             content.addView(edit); return edit
         }
-        val endpoint = field("豆包 API 地址（火山方舟北京地域）", config.endpoint)
-        val model = field("支持看图的模型名称", config.model).apply { hint = "例如 doubao-seed-2-1-lite-260915，保留连字符" }
-        val key = field("API Key（仅加密保存在本机）", "", true).apply { hint = if (config.apiKey.isBlank()) "请输入百炼 API Key" else "留空保留已保存的 Key" }
-        content.addView(TextView(this).apply { text = "手机直接通过 HTTPS 请求豆包。任务、截图、候选和暂停进度保存在手机；拔线后可继续运行。"; textSize = 12f })
-        val dialog = AlertDialog.Builder(this).setTitle("豆包模型配置").setView(content).setNegativeButton("取消", null)
-            .setNeutralButton("检测看图 API", null).setPositiveButton("保存", null).create()
+        heading("豆包 · 页面理解和结果整理")
+        val endpoint = field("豆包 API 地址", config.endpoint)
+        val model = field("豆包模型", config.model)
+        val key = field("豆包 API Key", "", true).apply { hint = if (config.apiKey.isBlank()) "请输入豆包 API Key" else "留空保留已保存的 Key" }
+        heading("千问 · 联网检索资料")
+        val searchEndpoint = field("千问 API 地址（百炼或业务空间）", searchConfig.endpoint)
+        val searchModel = field("千问联网模型", searchConfig.model).apply { hint = "例如 qwen3.8-flash" }
+        val searchKey = field("千问 API Key", "", true).apply { hint = if (searchConfig.apiKey.isBlank()) "请输入百炼 API Key" else "留空保留已保存的 Key" }
+        fun businessConfig() = ModelConfig(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().ifBlank { config.apiKey })
+        fun researchConfig() = ModelConfig(searchEndpoint.text.toString().trim(), searchModel.text.toString().trim(),
+            searchKey.text.toString().ifBlank { searchConfig.apiKey }, ModelProvider.QWEN_SEARCH)
+        val searchCheck = Button(this).apply { text = "检测千问联网搜索" }
+        content.addView(searchCheck)
+        content.addView(TextView(this).apply {
+            text = "千问只负责联网搜索，豆包负责看图与结果整理。两个 Key 分开加密保存在本机。检测通过后请点击保存，任务才会使用本次配置。"
+            textSize = 12f; setPadding(0, 12, 0, 0)
+        })
+        val dialog = AlertDialog.Builder(this).setTitle("模型与联网搜索")
+            .setView(ScrollView(this).apply { addView(content) }).setNegativeButton("取消", null)
+            .setNeutralButton("检测豆包看图", null).setPositiveButton("保存", null).create()
+        fun showCheck(title: String, message: String) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("关闭", null).show() }
         dialog.setOnShowListener {
+            searchCheck.setOnClickListener {
+                val next = researchConfig()
+                searchCheck.isEnabled = false
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { controller.bridge.checkSearch(next) } }
+                        .onSuccess { showCheck("千问联网检查通过", it) }
+                        .onFailure { showCheck("千问联网检查未通过", it.message?.take(300) ?: "请求未成功") }
+                    searchCheck.isEnabled = true
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val next = ModelConfig(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().ifBlank { config.apiKey })
+                val next = businessConfig()
                 val button = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
                 button.isEnabled = false
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { controller.bridge.checkModel(next) } }
-                        .onSuccess { AlertDialog.Builder(this@MainActivity).setTitle("看图检查通过").setMessage(it).setPositiveButton("关闭", null).show() }
-                        .onFailure { AlertDialog.Builder(this@MainActivity).setTitle("API 检测未通过").setMessage(it.message?.take(240) ?: "请求未成功").setPositiveButton("关闭", null).show() }
+                        .onSuccess { showCheck("豆包看图检查通过", it + "检测不会保存配置，请点击保存。") }
+                        .onFailure { showCheck("豆包检查未通过", it.message?.take(300) ?: "请求未成功") }
                     button.isEnabled = true
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val next = ModelConfig(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().ifBlank { config.apiKey })
-            scope.launch { runCatching {
-                withContext(Dispatchers.IO) { controller.reconfigure(next) }
-            }.onSuccess { dialog.dismiss(); loadedUrl = null; loadWorkbench(); toast("模型配置已加密保存在手机") }
-                .onFailure { toast(it.message?.take(160) ?: "配置保存失败") } }
+                val next = businessConfig()
+                val nextSearch = researchConfig()
+                scope.launch { runCatching {
+                    withContext(Dispatchers.IO) { controller.reconfigure(next, nextSearch) }
+                }.onSuccess {
+                    dialog.dismiss(); loadedUrl = null; loadWorkbench()
+                    toast(if (nextSearch.apiKey.isBlank()) "豆包配置已保存；千问联网还需填写 API Key" else "已保存：千问联网、豆包业务")
+                }
+                    .onFailure { toast(it.message?.take(200) ?: "配置保存失败") } }
             }
         }
         dialog.show()
     }
+
     private fun checkRuntime() { scope.launch {
         runCatching { withContext(Dispatchers.IO) { controller.start(); controller.selfCheck() } }
             .onSuccess { result ->
