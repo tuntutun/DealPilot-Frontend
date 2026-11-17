@@ -612,8 +612,12 @@
       let status = '未调度';
       if (last) { status = last.kind === 'ROLE_QUEUED' ? 'QUEUED' : last.kind === 'ROLE_START' ? 'RUNNING' : last.kind === 'ERROR' ? 'FAILED' : last.status || '已结束'; runs += 1; }
       const output = latest && latest.data && latest.data.output;
+      if (role.id === 'navigator' && last && last.kind === 'ROLE_END' && ['SUCCESS', 'PARTIAL'].includes(status)) {
+        status = (last.data && last.data.output && last.data.output.data || {}).goal_reached ? '页面已识别' : '导航建议已生成';
+      }
       if (state.task && list(state.runtime.engine && state.runtime.engine.active_roles).some(call => call.role === role.id && call.task_id === state.task.id)) status = 'RUNNING';
-      const summary = output && output.summary || latest && latest.message || role.description || '';
+      const summary = role.id === 'navigator' && last && last.kind === 'ROLE_END'
+        ? last.message || '导航结果等待执行验证' : output && output.summary || latest && latest.message || role.description || '';
       const ended = roleEvents.filter(event => event.kind === 'ROLE_END');
       const total = ended.reduce((sum, event) => sum + (event.duration_ms || 0), 0);
       const failed = ended.filter(event => event.status === 'FAILED').length;
