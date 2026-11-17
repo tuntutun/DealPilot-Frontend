@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         root.addView(state)
         val buttons = LinearLayout(this)
         fun button(label: String, action: () -> Unit) { buttons.addView(Button(this).apply { text = label; textSize = 12f; setOnClickListener { action() } }, LinearLayout.LayoutParams(0, 48.dp(), 1f)) }
-        button("千问设置") { settings() }
+        button("豆包设置") { settings() }
         button("屏幕辅助") { AccessibilitySetup.show(this) }
         button("检查运行") { checkRuntime() }
         button("显示进度") {
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
                     view.evaluateJavascript("""(() => {
                         document.title = 'DealPilot 手机测试版';
                         const caption = document.querySelector('.sidebar-bottom p');
-                        if (caption) caption.textContent = '手机本地运行 · 直连千问 API';
+                        if (caption) caption.textContent = '手机本地运行 · 直连豆包 API';
                         const footer = document.querySelector('.main-footer span:last-child');
                         if (footer) footer.textContent = '手机本地任务 · 可追溯记录';
                     })()""", null)
@@ -151,11 +151,11 @@ class MainActivity : Activity() {
                 inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
             content.addView(edit); return edit
         }
-        val endpoint = field("千问 API 地址（需与 Key 的地域一致）", config.endpoint)
-        val model = field("支持看图的模型名称", config.model).apply { hint = "例如 qwen3.8-flash，保留连字符" }
+        val endpoint = field("豆包 API 地址（火山方舟北京地域）", config.endpoint)
+        val model = field("支持看图的模型名称", config.model).apply { hint = "例如 doubao-seed-2-1-lite-260915，保留连字符" }
         val key = field("API Key（仅加密保存在本机）", "", true).apply { hint = if (config.apiKey.isBlank()) "请输入百炼 API Key" else "留空保留已保存的 Key" }
-        content.addView(TextView(this).apply { text = "手机直接通过 HTTPS 请求千问。任务、截图、候选和暂停进度保存在手机；拔线后可继续运行。"; textSize = 12f })
-        val dialog = AlertDialog.Builder(this).setTitle("千问模型配置").setView(content).setNegativeButton("取消", null)
+        content.addView(TextView(this).apply { text = "手机直接通过 HTTPS 请求豆包。任务、截图、候选和暂停进度保存在手机；拔线后可继续运行。"; textSize = 12f })
+        val dialog = AlertDialog.Builder(this).setTitle("豆包模型配置").setView(content).setNegativeButton("取消", null)
             .setNeutralButton("检测看图 API", null).setPositiveButton("保存", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
             .onSuccess { result ->
                 val details = JSONObject(result)
                 val deployment = details.getJSONObject("deployment")
-                val message = "手机本地内核检查通过\nPython：${details.optString("python").substringBefore(' ')}\n后端：${deployment.optString("backend_commit").take(7)}\n算法：${deployment.optString("algorithm_commit").take(7)}\n前端：${deployment.optString("frontend_commit").take(7)}\n\n此项检查未调用千问、未操作手机，也不代表完整购物流程已验收。"
+                val message = "手机本地内核检查通过\nPython：${details.optString("python").substringBefore(' ')}\n后端：${deployment.optString("backend_commit").take(7)}\n算法：${deployment.optString("algorithm_commit").take(7)}\n前端：${deployment.optString("frontend_commit").take(7)}\n\n此项检查未调用豆包、未操作手机，也不代表完整购物流程已验收。"
                 AlertDialog.Builder(this@MainActivity).setTitle("运行检查").setMessage(message).setPositiveButton("关闭", null).show()
             }.onFailure { toast("运行检查失败：${it.message?.take(180)}") }
     } }
