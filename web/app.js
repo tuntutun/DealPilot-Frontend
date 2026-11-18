@@ -454,8 +454,32 @@
     const request = task.manual_request, busy = state.busyControls.has(task.id) || task.status === 'PAUSED', done = terminal(task.status);
     if (task.context?.guided) {
       const guide = task.context.guided, invitation = request || guide.result_actions;
-      const choices = list(invitation?.buttons).filter(item => ['finish','compare'].includes(item.id));
       const panel = $('handoff-panel');
+      if (request?.type === 'guided_demand' && task.status === 'HUMAN_WAIT' && !task.archived_at) {
+        const signature = JSON.stringify([task.id, request.id, busy]);
+        if (state.handoffSignature === signature) return;
+        state.handoffSignature = signature;
+        const review = request.review || {};
+        const rows = [
+          ['想买的商品', review.product],
+          ['购买要求', attributeText(review.requirements)],
+          ['待确定', attributeText(review.unknowns)],
+          ['购物平台', platforms[request.platform] || request.platform],
+          [review.url ? '将打开的商品链接' : '将输入的站内搜索词', review.url || review.query],
+        ].filter(([, value]) => value);
+        const confirm = list(request.buttons).find(item => ['confirm_search', 'confirm_link'].includes(item.id));
+        const button = (id, label, style) => '<button class="button '+style+'" data-guided="'+escape(id)+'" data-invitation="'+escape(request.id)+'"'+(busy?' disabled':'')+'>'+escape(label)+'</button>';
+        panel.classList.add('needs-human');
+        panel.innerHTML = '<h2>确认本次购买需求</h2><p>联网识别已完成。请核对后再打开购物 App。</p>'+
+          rows.map(([label, value]) => '<p><strong>'+escape(label)+'</strong> '+escape(value)+'</p>').join('')+
+          (confirm ? button(confirm.id, confirm.label, 'primary') : '')+
+          '<details class="handoff-note"><summary>修改需求</summary><label for="guided-correction" class="field-label">需要调整什么？</label>'+
+          '<textarea id="guided-correction" rows="2" maxlength="2000" placeholder="例如：选 512GB，在京东搜"></textarea>'+
+          button('revise_demand', '提交修改，重新识别', 'secondary')+'</details>';
+        return;
+      }
+      state.handoffSignature = '';
+      const choices = list(invitation?.buttons).filter(item => ['finish','compare'].includes(item.id));
       panel.classList.toggle('needs-human', Boolean(request) && !done);
       const heading = task.status === 'ERROR' ? '任务已中断' : task.status === 'PAUSED' ? '已暂停' : done ? '购买建议' : request?.title || '当前进度';
       const message = task.status === 'ERROR' ? asText(task.error) : request?.instructions || guide.message || 'AI 正在联网理解购买需求';
@@ -1001,11 +1025,22 @@
       }
       const guidedAction = event.target.closest('[data-guided]');
       if (guidedAction && !guidedAction.disabled) {
-        const id = state.taskId;
+        const id = state.taskId, choice = guidedAction.dataset.guided;
+        if (!id || state.busyControls.has(id)) return;
+        const body = {action:'guided_step', choice, handoff_id:guidedAction.dataset.invitation};
+        if (choice === 'revise_demand') {
+          body.note = ($('guided-correction')?.value || '').trim();
+          if (!body.note) { toast('请填写需要调整的商品、规格或平台。', true); $('guided-correction')?.focus(); return; }
+        }
+        state.busyControls.add(id);
         guidedAction.disabled = true;
         run(async () => {
-          try { await api('/api/tasks/'+pathId(id)+'/control', {method:'POST',body:{action:'guided_step',choice:guidedAction.dataset.guided,handoff_id:guidedAction.dataset.invitation}}); }
-          finally { if (id === state.taskId) await refreshSelected(); }
+          try { await api('/api/tasks/'+pathId(id)+'/control', {method:'POST',body}); }
+          finally {
+            state.busyControls.delete(id);
+            guidedAction.disabled = false;
+            if (id === state.taskId) await refreshSelected();
+          }
         });
         return;
       }
