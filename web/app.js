@@ -473,9 +473,9 @@
         panel.innerHTML = '<h2>确认本次购买需求</h2><p>联网识别已完成。请核对后再打开购物 App。</p>'+
           rows.map(([label, value]) => '<p><strong>'+escape(label)+'</strong> '+escape(value)+'</p>').join('')+
           (confirm ? button(confirm.id, confirm.label, 'primary') : '')+
-          '<details class="handoff-note"><summary>修改需求</summary><label for="guided-correction" class="field-label">需要调整什么？</label>'+
+          (list(request.buttons).some(item => item.id === 'revise_demand') ? '<details class="handoff-note"><summary>修改需求</summary><label for="guided-correction" class="field-label">需要调整什么？</label>'+
           '<textarea id="guided-correction" rows="2" maxlength="2000" placeholder="例如：选 512GB，在京东搜"></textarea>'+
-          button('revise_demand', '提交修改，重新识别', 'secondary')+'</details>';
+          button('revise_demand', '提交修改，重新识别', 'secondary')+'</details>' : '');
         return;
       }
       state.handoffSignature = '';
