@@ -358,10 +358,13 @@
     $('reselect-task').classList.toggle('hidden', !canReselect);
     $('archive-task').textContent = archived ? '恢复到列表' : done ? '清除任务' : '停止并清除';
     for (const id of ['pause-task', 'resume-task', 'cancel-task', 'archive-task', 'reselect-task']) $(id).disabled = busy;
-    $('observe-device').disabled = archived;
+    const guided = task.context?.guided;
+    $('observe-device').disabled = archived || Boolean(guided);
+    $('observe-device').classList.toggle('hidden', Boolean(guided));
     $('task-meta').innerHTML = `<span>当前平台<strong>${escape(platforms[task.platform] || task.platform || '待判断')}</strong></span><span>当前侧<strong>${task.side === 'TARGET' ? '目标平台' : task.side === 'SOURCE' ? '来源平台' : escape(task.side || '—')}</strong></span><span>数量<strong>${escape(task.input && task.input.quantity || '—')}</strong></span><span>最后更新<strong>${escape(date(task.updated_at))}</strong></span>`;
-    const phaseIndex = phases.findIndex(([id]) => id === task.phase);
-    $('phase-rail').innerHTML = phases.map(([id, title], index) => `<span class="phase-step${index === phaseIndex ? ' active' : index < phaseIndex ? ' complete' : ''}"${index === phaseIndex ? ' aria-current="step"' : ''}>${escape(title)}</span>`).join('');
+    const route = guided ? [['SEARCH','站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','人工加购'],['CART','购物车核价'],['DONE','购买建议']] : phases;
+    const phaseIndex = route.findIndex(([id]) => id === task.phase);
+    $('phase-rail').innerHTML = route.map(([id, title], index) => `<span class="phase-step${index === phaseIndex ? ' active' : index < phaseIndex ? ' complete' : ''}"${index === phaseIndex ? ' aria-current="step"' : ''}>${escape(title)}</span>`).join('');
     renderObservation();
     renderSubmittedInput(task.input || {});
     renderHandoff();
@@ -449,6 +452,17 @@
     const task = state.task;
     if (!task) return;
     const request = task.manual_request, busy = state.busyControls.has(task.id) || task.status === 'PAUSED', done = terminal(task.status);
+    if (task.context?.guided) {
+      const guide = task.context.guided, invitation = request || guide.result_actions;
+      const choices = list(invitation?.buttons).filter(item => ['finish','compare'].includes(item.id));
+      const panel = $('handoff-panel');
+      panel.classList.toggle('needs-human', Boolean(request) && !done);
+      const heading = task.status === 'PAUSED' ? '已暂停' : done ? '购买建议' : request?.title || '当前进度';
+      panel.innerHTML = '<h2>'+escape(heading)+'</h2><p>'+escape(request?.instructions || guide.message || '准备站内搜索')+'</p>'+
+        (!done && !busy ? '<p>请留在购物 App，用悬浮窗交接；隐藏后可以从通知栏恢复。</p>' : '')+
+        choices.map(item => '<button class="button secondary" data-guided="'+escape(item.id)+'" data-invitation="'+escape(invitation.id)+'"'+(busy?' disabled':'')+'>'+escape(item.label)+'</button>').join('');
+      return;
+    }
     const reviewFeedback = CartQuoteReview.forTask(task);
     const offer = (task.context || {})[String(task.side || 'SOURCE').toLowerCase() + '_detail_offer_progress'] || {};
     const offerTitles = {ENTRY_READ: '正在读取详情优惠', PANEL_PENDING: '正在确认优惠面板是否打开', PANEL_OBSERVED: '正在读取优惠条款', TERMS_SAVED: '当前条款已读取', CLOSING_PANEL: '正在关闭优惠面板', VERIFYING_DETAIL: '已关闭优惠，正在确认商品详情', DETAIL_PAGE_RESTORED: '已返回商品详情，准备选择规格并加购'};
@@ -568,6 +582,16 @@
     const task = state.task;
     if (!task) return;
     const context = task.context || {}, result = task.result;
+    if (context.guided) {
+      const guide = context.guided;
+      $('result-state').textContent = result ? '购买建议已记录' : '按现场可见信息更新';
+      const reports = Object.values(context.platform_reports || {});
+      const seen = list(guide.offers).map(offer => '<li>'+escape(offer.text)+' · '+escape(offer.state)+'</li>').join('');
+      $('comparison-content').innerHTML = reports.map(report => '<section class="result-summary"><h3>'+escape(platforms[report.platform] || report.platform)+'</h3><p>'+escape(report.strategy?.summary || '')+'</p>'+
+        list(report.offers).map(offer => '<p>'+escape(offer.text)+' · '+escape(offer.state)+'</p>').join('')+'<p>'+escape(report.image_note || '')+'</p></section>').join('')+
+        (seen && !result ? '<h3>已见优惠（未预扣）</h3><ul>'+seen+'</ul>' : '')+(guide.image_note && !result ? '<p>'+escape(guide.image_note)+'</p>' : '');
+      return;
+    }
     const source = result && result.source || context.source_quote, target = result && result.target || context.target_quote;
     $('result-state').textContent = result ? '结果已记录' : task.manual_request?.type === 'platform_quote_decision' ? '本平台核价完成，等待你的决定' : source || target ? '已核实部分平台报价' : '等待购物车核价';
     let html = `<div class="quote-grid">${quoteCard('来源报价', context.source_platform || task.input && task.input.source_platform, source)}${result?.result_kind === 'SINGLE_PLATFORM_QUOTE' ? '' : quoteCard('目标报价', context.target_platform, target)}</div>`;
@@ -972,6 +996,16 @@
         state.handoffUploads.set(key, (state.handoffUploads.get(key) || []).filter((_, index) => index !== Number(remove.dataset.removeSupplement)));
         state.handoffSignature = '';
         renderHandoff();
+        return;
+      }
+      const guidedAction = event.target.closest('[data-guided]');
+      if (guidedAction && !guidedAction.disabled) {
+        const id = state.taskId;
+        guidedAction.disabled = true;
+        run(async () => {
+          try { await api('/api/tasks/'+pathId(id)+'/control', {method:'POST',body:{action:'guided_step',choice:guidedAction.dataset.guided,handoff_id:guidedAction.dataset.invitation}}); }
+          finally { if (id === state.taskId) await refreshSelected(); }
+        });
         return;
       }
       const node = event.target.closest('[data-view], [data-task-id], [data-task-archive], [data-close-dialog], [data-remove-image], [data-event-id], [data-open-event], [data-role-id], [data-experience-id], [data-revision-id], [data-choose-candidate], [data-choose-product-goal], #direct-search-task, #continue-task, #edit-experience');
