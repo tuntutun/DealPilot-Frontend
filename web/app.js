@@ -611,10 +611,21 @@
       const guide = context.guided;
       $('result-state').textContent = result ? '购买建议已记录' : '按现场可见信息更新';
       const reports = Object.values(context.platform_reports || {});
-      const seen = list(guide.offers).map(offer => '<li>'+escape(offer.text)+' · '+escape(offer.state)+'</li>').join('');
+      const opened = new Set(Array.from($('comparison-content').querySelectorAll('details[data-offer-frame][open]'), item => item.dataset.offerFrame));
+      const offers = item => list(item.offers).map(o => '<li>'+escape(o.text)+(o.state ? ' · '+escape(o.state) : '')+'</li>').join('');
+      const evidence = item => {
+        const frames = list(item.offer_evidence).map((frame, i) => {
+          const url = artifact(frame.url);
+          if (!url || !frame.ref) return '';
+          const label = escape(frame.route || '优惠明细')+' · 截图 '+(i+1);
+          return '<details data-offer-frame="'+escape(frame.ref)+'"'+(opened.has(frame.ref)?' open':'')+'><summary>'+label+'</summary><img loading="lazy" style="max-width:100%;height:auto" src="'+escape(url)+'" alt="'+label+'"></details>';
+        }).join('');
+        return (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+frames;
+      };
       $('comparison-content').innerHTML = reports.map(report => '<section class="result-summary"><h3>'+escape(platforms[report.platform] || report.platform)+'</h3><p>'+escape(report.strategy?.summary || '')+'</p>'+
-        list(report.offers).map(offer => '<p>'+escape(offer.text)+' · '+escape(offer.state)+'</p>').join('')+'<p>'+escape(report.image_note || '')+'</p></section>').join('')+
-        (seen && !result ? '<h3>已见优惠（未预扣）</h3><ul>'+seen+'</ul>' : '')+(guide.image_note && !result ? '<p>'+escape(guide.image_note)+'</p>' : '');
+        '<ul>'+offers(report)+'</ul>'+evidence(report)+(report.image_note ? '<p>'+escape(report.image_note)+'</p>' : '')+'</section>').join('')+
+        (!result && (list(guide.offers).length || list(guide.offer_evidence).length || guide.offer_coverage_note) ? '<h3>已见优惠</h3><ul>'+offers(guide)+'</ul>'+evidence(guide) : '')+
+        (guide.image_note && !result ? '<p>'+escape(guide.image_note)+'</p>' : '');
       return;
     }
     const source = result && result.source || context.source_quote, target = result && result.target || context.target_quote;
