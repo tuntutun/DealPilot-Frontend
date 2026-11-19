@@ -362,7 +362,7 @@
     $('observe-device').disabled = archived || Boolean(guided);
     $('observe-device').classList.toggle('hidden', Boolean(guided));
     $('task-meta').innerHTML = `<span>当前平台<strong>${escape(platforms[task.platform] || task.platform || '待判断')}</strong></span><span>当前侧<strong>${task.side === 'TARGET' ? '目标平台' : task.side === 'SOURCE' ? '来源平台' : escape(task.side || '—')}</strong></span><span>数量<strong>${escape(task.input && task.input.quantity || '—')}</strong></span><span>最后更新<strong>${escape(date(task.updated_at))}</strong></span>`;
-    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','人工加购'],['CART','购物车核价'],['DONE','购买建议']] : phases;
+    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','选规格并交接'],['CART','购物车核价'],['DONE','购买建议']] : phases;
     const phaseIndex = route.findIndex(([id]) => id === task.phase);
     $('phase-rail').innerHTML = route.map(([id, title], index) => `<span class="phase-step${index === phaseIndex ? ' active' : index < phaseIndex ? ' complete' : ''}"${index === phaseIndex ? ' aria-current="step"' : ''}>${escape(title)}</span>`).join('');
     renderObservation();
@@ -622,9 +622,29 @@
         }).join('');
         return (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+frames;
       };
+      const cartEvidence = item => {
+        const add = item.add_evidence || {};
+        if (!item.add_evidence && !item.cart_frame_ref) return '';
+        const facts = [];
+        if (add.selection_frame_ref) facts.push('所选规格 ' + add.spec + ' × ' + add.quantity);
+        if (add.receipt) facts.push('平台凭据 · ' + add.receipt);
+        else if (add.dispatch === 'not_sent') facts.push('手机没有收到加购点击');
+        else if (add.selection_frame_ref) facts.push('本次加购的成功回执待核实');
+        else if (add.user_reported) facts.push('已记录你自行加购');
+        if (Number.isInteger(add.cart_quantity)) facts.push('购物车已找到同规格商品，共 ' + add.cart_quantity + ' 件');
+        const frames = [[add.selection_frame_ref, '所选规格截图'], [add.receipt_frame_ref || add.frame_ref, '加购交接截图'],
+                        [item.cart_frame_ref, '购物车核价截图']];
+        const pictures = frames.filter(([ref]) => task.id && /^[0-9a-f]{32}$/.test(ref || '')).map(([ref, caption]) => {
+          const url = artifact('/artifacts/' + encodeURIComponent(task.id) + '/screen-' + ref + '.png');
+          return '<details data-offer-frame="'+escape(ref)+'"'+(opened.has(ref)?' open':'')+'><summary>'+caption+
+            '</summary><img loading="lazy" style="max-width:100%;height:auto" src="'+escape(url)+'" alt="'+caption+'"></details>';
+        }).join('');
+        return '<h3>加购与核价证据</h3>'+facts.map(f => '<p>'+escape(f)+'</p>').join('')+pictures;
+      };
       $('comparison-content').innerHTML = reports.map(report => '<section class="result-summary"><h3>'+escape(platforms[report.platform] || report.platform)+'</h3><p>'+escape(report.strategy?.summary || '')+'</p>'+
-        '<ul>'+offers(report)+'</ul>'+evidence(report)+(report.image_note ? '<p>'+escape(report.image_note)+'</p>' : '')+'</section>').join('')+
+        '<ul>'+offers(report)+'</ul>'+evidence(report)+cartEvidence(report)+(report.image_note ? '<p>'+escape(report.image_note)+'</p>' : '')+'</section>').join('')+
         (!result && (list(guide.offers).length || list(guide.offer_evidence).length || guide.offer_coverage_note) ? '<h3>已见优惠</h3><ul>'+offers(guide)+'</ul>'+evidence(guide) : '')+
+        (!result ? cartEvidence(guide) : '')+
         (guide.image_note && !result ? '<p>'+escape(guide.image_note)+'</p>' : '');
       return;
     }
