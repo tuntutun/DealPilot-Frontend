@@ -612,27 +612,34 @@
       $('result-state').textContent = result ? '购买建议已记录' : '按现场可见信息更新';
       const reports = Object.values(context.platform_reports || {});
       const opened = new Set(Array.from($('comparison-content').querySelectorAll('details[data-offer-frame][open]'), item => item.dataset.offerFrame));
-      const offers = item => list(item.offers).map(o => '<li>'+escape(o.text)+(o.state ? ' · '+escape(o.state) : '')+'</li>').join('');
+      const offers = item => list(item.offers).map(o => {
+        const state = {applied:'页面标明已抵扣', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || o.state || '已观测';
+        return '<li>'+escape(o.text)+' · '+escape(state)+'</li>';
+      }).join('');
       const evidence = item => {
         const frames = list(item.offer_evidence).map((frame, i) => {
           const url = artifact(frame.url);
           if (!url || !frame.ref) return '';
-          const label = escape(frame.route || '优惠明细')+' · 截图 '+(i+1);
+          const previous = frame.scope?.startsWith('cart:') && frame.scope !== item.cart_offer_scope;
+          const label = escape(frame.route || '优惠明细')+' · 截图 '+(i+1)+(previous ? '（上次核价）' : '');
           return '<details data-offer-frame="'+escape(frame.ref)+'"'+(opened.has(frame.ref)?' open':'')+'><summary>'+label+'</summary><img loading="lazy" style="max-width:100%;height:auto" src="'+escape(url)+'" alt="'+label+'"></details>';
         }).join('');
-        return (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+frames;
+        return (item.offer_status === 'pending' ? '<p>优惠截图已保存，后台正在识别；结果会自动补充。</p>' : '')+
+          (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+
+          (item.cart_offer_note ? '<p>'+escape(item.cart_offer_note)+'</p>' : '')+frames;
       };
       const cartEvidence = item => {
         const add = item.add_evidence || {};
-        if (!item.add_evidence && !item.cart_frame_ref) return '';
+        const selection = item.selection_observation || {};
+        if (!item.add_evidence && !item.cart_frame_ref && !selection.frame_ref) return '';
         const facts = [];
         if (add.selection_frame_ref) facts.push('所选规格 ' + add.spec + ' × ' + add.quantity);
         if (add.receipt) facts.push('平台凭据 · ' + add.receipt);
         else if (add.dispatch === 'not_sent') facts.push('手机没有收到加购点击');
-        else if (add.selection_frame_ref) facts.push('本次加购的成功回执待核实');
+        else if (add.selection_frame_ref && !Number.isInteger(add.cart_quantity)) facts.push('本次加购的成功回执待核实');
         else if (add.user_reported) facts.push('已记录你自行加购');
-        if (Number.isInteger(add.cart_quantity)) facts.push('购物车已找到同规格商品，共 ' + add.cart_quantity + ' 件');
-        const frames = [[add.selection_frame_ref, '所选规格截图'], [add.receipt_frame_ref || add.frame_ref, '加购交接截图'],
+        if (Number.isInteger(add.cart_quantity)) facts.push('购物车可见名称对应，共 ' + add.cart_quantity + ' 件；规格以加购前记录为准');
+        const frames = [[add.selection_frame_ref || selection.frame_ref, '所选规格截图'], [add.receipt_frame_ref || add.frame_ref, '加购交接截图'],
                         [item.cart_frame_ref, '购物车核价截图']];
         const pictures = frames.filter(([ref]) => task.id && /^[0-9a-f]{32}$/.test(ref || '')).map(([ref, caption]) => {
           const url = artifact('/artifacts/' + encodeURIComponent(task.id) + '/screen-' + ref + '.png');

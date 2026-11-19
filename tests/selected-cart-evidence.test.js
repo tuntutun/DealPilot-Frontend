@@ -14,8 +14,9 @@ test('selected SKU, cart presence and the platform receipt remain distinct on th
   const task = {id: 'task-1', context: {guided: report}};
   ctx.ui.state.task = task;
   ctx.ui.renderComparison();
-  assert.match(panel.innerHTML, /成功回执待核实/);
-  assert.match(panel.innerHTML, /已找到同规格商品，共 1 件/);
+  assert.doesNotMatch(panel.innerHTML, /成功回执待核实/);
+  assert.match(panel.innerHTML, /购物车可见名称对应，共 1 件/);
+  assert.match(panel.innerHTML, /规格以加购前记录为准/);
   assert.ok(panel.innerHTML.includes('/artifacts/task-1/screen-' + ref + '.png'));
   report.add_evidence.receipt = '已加入购物车';
   task.context.platform_reports = {source: report};
