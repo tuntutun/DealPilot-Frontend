@@ -362,7 +362,7 @@
     $('observe-device').disabled = archived || Boolean(guided);
     $('observe-device').classList.toggle('hidden', Boolean(guided));
     $('task-meta').innerHTML = `<span>当前平台<strong>${escape(platforms[task.platform] || task.platform || '待判断')}</strong></span><span>当前侧<strong>${task.side === 'TARGET' ? '目标平台' : task.side === 'SOURCE' ? '来源平台' : escape(task.side || '—')}</strong></span><span>数量<strong>${escape(task.input && task.input.quantity || '—')}</strong></span><span>最后更新<strong>${escape(date(task.updated_at))}</strong></span>`;
-    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','选规格并交接'],['CART','购物车核价'],['DONE','购买建议']] : phases;
+    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','选择购买规格'],['CART','购物车核价'],['DONE','购买建议']] : phases;
     const phaseIndex = route.findIndex(([id]) => id === task.phase);
     $('phase-rail').innerHTML = route.map(([id, title], index) => `<span class="phase-step${index === phaseIndex ? ' active' : index < phaseIndex ? ' complete' : ''}"${index === phaseIndex ? ' aria-current="step"' : ''}>${escape(title)}</span>`).join('');
     renderObservation();
@@ -612,7 +612,7 @@
       $('result-state').textContent = result ? '购买建议已记录' : '按现场可见信息更新';
       const reports = Object.values(context.platform_reports || {});
       const opened = new Set(Array.from($('comparison-content').querySelectorAll('details[data-offer-frame][open]'), item => item.dataset.offerFrame));
-      const offers = item => list(item.offers).map(o => {
+      const offers = item => list(item.offers).filter(o => o.verification === 'image_verified').map(o => {
         const state = {applied:'页面标明已抵扣', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || o.state || '已观测';
         return '<li>'+escape(o.text)+' · '+escape(state)+'</li>';
       }).join('');
@@ -625,6 +625,8 @@
           return '<details data-offer-frame="'+escape(frame.ref)+'"'+(opened.has(frame.ref)?' open':'')+'><summary>'+label+'</summary><img loading="lazy" style="max-width:100%;height:auto" src="'+escape(url)+'" alt="'+label+'"></details>';
         }).join('');
         return (item.offer_status === 'pending' ? '<p>优惠截图已保存，后台正在识别；结果会自动补充。</p>' : '')+
+          (list(item.offers).some(o => o.verification !== 'image_verified') ? '<p>旧版优惠读取尚未通过截图核对，暂不作为已确认优惠展示。</p>' : '')+
+          (list(item.offer_issues).length ? '<p>发现优惠证据冲突：未通过截图核对的金额和条件已拦截，未用于核价。</p>' : '')+
           (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+
           (item.cart_offer_note ? '<p>'+escape(item.cart_offer_note)+'</p>' : '')+frames;
       };
