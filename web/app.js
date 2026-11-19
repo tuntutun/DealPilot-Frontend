@@ -620,7 +620,8 @@
         const frames = list(item.offer_evidence).map((frame, i) => {
           const url = artifact(frame.url);
           if (!url || !frame.ref) return '';
-          const label = escape(frame.route || '优惠明细')+' · 截图 '+(i+1);
+          const previous = frame.scope?.startsWith('cart:') && frame.scope !== item.cart_offer_scope;
+          const label = escape(frame.route || '优惠明细')+' · 截图 '+(i+1)+(previous ? '（上次核价）' : '');
           return '<details data-offer-frame="'+escape(frame.ref)+'"'+(opened.has(frame.ref)?' open':'')+'><summary>'+label+'</summary><img loading="lazy" style="max-width:100%;height:auto" src="'+escape(url)+'" alt="'+label+'"></details>';
         }).join('');
         return (item.offer_status === 'pending' ? '<p>优惠截图已保存，后台正在识别；结果会自动补充。</p>' : '')+
