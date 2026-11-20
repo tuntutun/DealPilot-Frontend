@@ -43,4 +43,9 @@ test('incomplete result shows observed offers and never prints null SKU or a ver
   assert.match(nodes['comparison-content'].innerHTML,/6999.00/);
   assert.match(nodes['comparison-content'].innerHTML,/不重复扣减/);
   assert.doesNotMatch(nodes['comparison-content'].innerHTML,/null|成功回执待核实|发现优惠证据冲突/);
+  delete task.result.quote_status;
+  report.cart_frame_ref='b'.repeat(32);report.cart={target_total_minor:699900};
+  ctx.ui.renderComparison();
+  assert.match(nodes['result-state'].textContent,/核价已完成/);
+  assert.doesNotMatch(ctx.ui.taskState(task),/核价未完成/);
 });
