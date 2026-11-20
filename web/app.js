@@ -15,6 +15,7 @@
   const statusNames = {QUEUED: '排队中', RUNNING: '运行中', ACTIVE: '运行中', PAUSED: '已暂停', WAITING_HUMAN: '等待你操作', HUMAN_WAIT: '等待你操作', WAITING_USER: '等待你操作', NEEDS_HUMAN: '等待你操作', DONE: '已完成', COMPLETED: '已完成', PARTIAL: '部分完成', FAILED: '失败', ERROR: '错误', CANCELLED: '已取消', CANCELED: '已取消', IDLE: '空闲', READY: '就绪', SUCCESS: '成功', UNAVAILABLE: '不可用', MODEL_UNREACHABLE: '角色模型调用失败', MODEL_OUTPUT_INVALID: '模型返回格式异常', NOT_TESTED: '角色模型待验证'};
   const experienceTypes = {prompt: '提示词', skill: '技能', navigation: '导航', model_rule: '模型规则'};
   const experienceStatuses = {draft: '草稿', session_verified: '会话已验证', active: '已启用', disabled: '已停用'};
+  const taskState = task => task.result?.result_kind === 'GUIDED_SHOPPING' && task.status === 'COMPLETED' && task.result?.quote_status !== 'verified' ? '已结束 · 核价未完成' : statusNames[task.status] || task.status;
   const terminal = status => ['DONE', 'COMPLETED', 'PARTIAL', 'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'].includes(String(status).toUpperCase());
   const state = {
     view: 'new', tasks: [], task: null, taskId: null, taskToken: 0, roles: [], runtime: {}, archivedView: false, bulkArchiveBusy: false,
@@ -146,7 +147,7 @@
     $('toggle-archived').setAttribute('aria-pressed', String(state.archivedView));
     $('archive-ended').disabled = state.bulkArchiveBusy || !active.some(task => terminal(task.status));
     $('archive-ended').classList.toggle('hidden', state.archivedView);
-    $('recent-tasks').innerHTML = visible.length ? visible.map(task => `<div class="recent-task-row"><button class="recent-task${task.id === state.taskId ? ' selected' : ''}" data-task-id="${escape(task.id)}" title="${escape(taskTitle(task))}"><span class="recent-task-text"><span class="recent-task-name">${escape(taskTitle(task).slice(0, 70))}</span><span class="recent-task-meta"><span>${task.archived_at ? '已归档 · ' : ''}${escape(statusNames[task.status] || task.status)}</span><time>${escape(date(task.created_at))}</time></span></span></button><button class="task-row-action" data-task-archive="${escape(task.id)}" title="${task.archived_at ? '恢复到任务列表' : terminal(task.status) ? '清除到归档，可恢复' : '停止执行并归档，可恢复'}" aria-label="${task.archived_at ? '恢复' : '清除'}任务：${escape(taskTitle(task))}"${state.busyControls.has(task.id) ? ' disabled' : ''}>${task.archived_at ? '恢复' : '清除'}</button></div>`).join('') : `<p class="sidebar-empty">${state.archivedView ? '暂无归档任务。' : '暂无任务。清除的任务可在“已归档”中恢复。'}</p>`;
+    $('recent-tasks').innerHTML = visible.length ? visible.map(task => `<div class="recent-task-row"><button class="recent-task${task.id === state.taskId ? ' selected' : ''}" data-task-id="${escape(task.id)}" title="${escape(taskTitle(task))}"><span class="recent-task-text"><span class="recent-task-name">${escape(taskTitle(task).slice(0, 70))}</span><span class="recent-task-meta"><span>${task.archived_at ? '已归档 · ' : ''}${escape(taskState(task))}</span><time>${escape(date(task.created_at))}</time></span></span></button><button class="task-row-action" data-task-archive="${escape(task.id)}" title="${task.archived_at ? '恢复到任务列表' : terminal(task.status) ? '清除到归档，可恢复' : '停止执行并归档，可恢复'}" aria-label="${task.archived_at ? '恢复' : '清除'}任务：${escape(taskTitle(task))}"${state.busyControls.has(task.id) ? ' disabled' : ''}>${task.archived_at ? '恢复' : '清除'}</button></div>`).join('') : `<p class="sidebar-empty">${state.archivedView ? '暂无归档任务。' : '暂无任务。清除的任务可在“已归档”中恢复。'}</p>`;
     const selected = $('event-task').value;
     $('event-task').innerHTML = '<option value="">全部任务</option>' + state.tasks.map(task => `<option value="${escape(task.id)}">${escape(taskTitle(task).slice(0, 44))} · ${escape(task.id.slice(0, 8))}</option>`).join('');
     $('event-task').value = selected;
@@ -347,7 +348,7 @@
     $('live-created').textContent = `创建于 ${date(task.created_at)}`;
     $('live-task-title').textContent = taskTitle(task);
     $('live-subtitle').textContent = `本次任务的实际输入、设备证据与角色记录 · 修订 ${task.revision || 0}`;
-    $('live-status').innerHTML = archived ? badge('已归档') : badge(manual && !done && !paused ? 'WAITING_HUMAN' : task.status);
+    $('live-status').innerHTML = archived ? badge('已归档') : badge(manual && !done && !paused ? 'WAITING_HUMAN' : task.result?.quote_status === 'incomplete' ? '已结束 · 核价未完成' : task.status, task.result?.quote_status === 'incomplete' ? 'orange' : undefined);
     $('task-export').href = `/api/tasks/${pathId(task.id)}/export`;
     $('pause-task').classList.toggle('hidden', archived || done || paused || manual);
     $('resume-task').classList.toggle('hidden', archived || (!paused && task.status !== 'ERROR'));
@@ -609,12 +610,15 @@
     const context = task.context || {}, result = task.result;
     if (context.guided) {
       const guide = context.guided;
-      $('result-state').textContent = result ? '购买建议已记录' : '按现场可见信息更新';
+      $('result-state').textContent = result ? (result.quote_status === 'verified' ? '购物车核价已完成' : '任务已结束，购物车核价未完成') : '按现场可见信息更新';
       const reports = Object.values(context.platform_reports || {});
       const opened = new Set(Array.from($('comparison-content').querySelectorAll('details[data-offer-frame][open]'), item => item.dataset.offerFrame));
       const offers = item => list(item.offers).filter(o => o.verification === 'image_verified').map(o => {
-        const state = {applied:'页面标明已抵扣', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || o.state || '已观测';
-        return '<li>'+escape(o.text)+' · '+escape(state)+'</li>';
+        const state = {applied: o.applied_in === 'cart' ? '购物车页面标明已抵扣' : '已计入当前展示价，不重复扣减', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || '适用情况待核';
+        const details = [Number.isInteger(o.amount_minor) ? '减免 ¥'+(o.amount_minor/100).toFixed(2) : '',
+          o.threshold_minor === 0 ? '无门槛' : Number.isInteger(o.threshold_minor) ? '满 ¥'+(o.threshold_minor/100).toFixed(2)+' 可用' : '',
+          o.condition || ''].filter(Boolean);
+        return '<li>'+escape(o.text)+' · '+escape(state)+(details.length ? '<br><span>'+escape(details.join(' · '))+'</span>' : '')+'</li>';
       }).join('');
       const evidence = item => {
         const frames = list(item.offer_evidence).map((frame, i) => {
@@ -626,7 +630,9 @@
         }).join('');
         return (item.offer_status === 'pending' ? '<p>优惠截图已保存，后台正在识别；结果会自动补充。</p>' : '')+
           (list(item.offers).some(o => o.verification !== 'image_verified') ? '<p>旧版优惠读取尚未通过截图核对，暂不作为已确认优惠展示。</p>' : '')+
-          (list(item.offer_issues).length ? '<p>发现优惠证据冲突：未通过截图核对的金额和条件已拦截，未用于核价。</p>' : '')+
+          (item.display_price ? '<p>详情页展示价：¥'+escape((item.display_price.amount_minor/100).toFixed(2))+'；购物车价格以实际核价为准。</p>' : '')+
+          (list(item.offer_issues).length ? '<p>部分优惠证据尚不完整，已保留原图和缺项；未额外扣减购物车金额。</p>' : '')+
+          (list(item.offer_unknowns).length ? '<p>待补读：'+escape(item.offer_unknowns.join('；'))+'</p>' : '')+
           (item.offer_coverage_note ? '<p>'+escape(item.offer_coverage_note)+'</p>' : '')+
           (item.cart_offer_note ? '<p>'+escape(item.cart_offer_note)+'</p>' : '')+frames;
       };
@@ -635,14 +641,14 @@
         const selection = item.selection_observation || {};
         if (!item.add_evidence && !item.cart_frame_ref && !selection.frame_ref) return '';
         const facts = [];
-        if (add.selection_frame_ref) facts.push('所选规格 ' + add.spec + ' × ' + add.quantity);
+        if (add.selection_frame_ref) facts.push(add.spec && Number.isInteger(add.quantity) ? '所选规格 ' + add.spec + ' × ' + add.quantity : '已保存你选好的规格图，在购物车对照');
         if (add.receipt) facts.push('平台凭据 · ' + add.receipt);
         else if (add.dispatch === 'not_sent') facts.push('手机没有收到加购点击');
-        else if (add.selection_frame_ref && !Number.isInteger(add.cart_quantity)) facts.push('本次加购的成功回执待核实');
+        else if (add.selection_frame_ref && !Number.isInteger(add.cart_quantity)) facts.push(add.dispatch === 'sent' ? '加购点击已接受，继续自动进入购物车核价' : '加购回执未返回，自动检查购物车，不重复添加');
         else if (add.user_reported) facts.push('已记录你自行加购');
         if (Number.isInteger(add.cart_quantity)) facts.push('购物车可见名称对应，共 ' + add.cart_quantity + ' 件；规格以加购前记录为准');
         const frames = [[add.selection_frame_ref || selection.frame_ref, '所选规格截图'], [add.receipt_frame_ref || add.frame_ref, '加购交接截图'],
-                        [item.cart_frame_ref, '购物车核价截图']];
+                        [item.cart_frame_ref, '购物车核价截图'], ...list(item.cart_diagnostics).map(d => [d.frame_ref, '购物车识别失败时的画面'])];
         const pictures = frames.filter(([ref]) => task.id && /^[0-9a-f]{32}$/.test(ref || '')).map(([ref, caption]) => {
           const url = artifact('/artifacts/' + encodeURIComponent(task.id) + '/screen-' + ref + '.png');
           return '<details data-offer-frame="'+escape(ref)+'"'+(opened.has(ref)?' open':'')+'><summary>'+caption+
