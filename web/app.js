@@ -486,7 +486,7 @@
       const heading = task.status === 'ERROR' ? '任务已中断' : task.status === 'PAUSED' ? '已暂停' : done ? '购买建议' : request?.title || '当前进度';
       const message = task.status === 'ERROR' ? asText(task.error) : request?.instructions || guide.message || 'AI 正在联网理解购买需求';
       panel.innerHTML = '<h2>'+escape(heading)+'</h2><p>'+escape(message)+'</p>'+
-        (request?.type === 'guided_shop' && !done && !busy ? '<p>请使用购物 App 的悬浮窗交接，隐藏后可以从通知栏恢复。</p>' : '')+
+        (request?.type === 'guided_shop' && list(request.buttons).length > 0 && !done && !busy ? '<p>请使用购物 App 的悬浮窗交接，隐藏后可以从通知栏恢复。</p>' : '')+
         choices.map(item => '<button class="button secondary" data-guided="'+escape(item.id)+'" data-invitation="'+escape(invitation.id)+'"'+(busy?' disabled':'')+'>'+escape(item.label)+'</button>').join('');
       return;
     }
@@ -612,10 +612,11 @@
     if (context.guided) {
       const guide = context.guided;
       $('result-state').textContent = result ? (hasCartQuote(task) ? '购物车核价已完成' : '任务已结束，购物车核价未完成') : '按现场可见信息更新';
-      const reports = Object.values(context.platform_reports || {});
+      const reports = Object.values(context.platform_reports || {}).filter(report => result || report.platform !== guide.platform);
       const opened = new Set(Array.from($('comparison-content').querySelectorAll('details[data-offer-frame][open]'), item => item.dataset.offerFrame));
-      const offers = item => list(item.offers).filter(o => o.verification === 'image_verified').map(o => {
-        const state = {applied: o.applied_in === 'cart' ? '购物车页面标明已抵扣' : '已计入当前展示价，不重复扣减', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || '适用情况待核';
+      const purchase = item => typeof PurchaseSummary !== 'undefined' ? PurchaseSummary.render(item.purchase) : '';
+      const offers = item => list(item.purchase?.offer_ledger || item.offers).filter(o => o.verification === 'image_verified').map(o => {
+        const state = o.benefit_type && o.benefit_type !== 'cash_discount' ? '附加权益，不抵扣现金' : {applied: o.applied_in === 'cart' ? '购物车页面标明已抵扣' : '已计入当前展示价，不重复扣减', conditional:'满足条件后可用', observed:'已观测，适用情况待核'}[o.application] || '适用情况待核';
         const details = [Number.isInteger(o.amount_minor) ? '减免 ¥'+(o.amount_minor/100).toFixed(2) : '',
           o.threshold_minor === 0 ? '无门槛' : Number.isInteger(o.threshold_minor) ? '满 ¥'+(o.threshold_minor/100).toFixed(2)+' 可用' : '',
           o.condition || ''].filter(Boolean);
@@ -658,7 +659,8 @@
         return '<h3>加购与核价证据</h3>'+facts.map(f => '<p>'+escape(f)+'</p>').join('')+pictures;
       };
       $('comparison-content').innerHTML = reports.map(report => '<section class="result-summary"><h3>'+escape(platforms[report.platform] || report.platform)+'</h3><p>'+escape(report.strategy?.summary || '')+'</p>'+
-        '<ul>'+offers(report)+'</ul>'+evidence(report)+cartEvidence(report)+(report.image_note ? '<p>'+escape(report.image_note)+'</p>' : '')+'</section>').join('')+
+        purchase(report)+'<details class="purchase-details"><summary>优惠解释与核验依据</summary><ul>'+offers(report)+'</ul>'+evidence(report)+cartEvidence(report)+'</details>'+(report.image_note ? '<p>'+escape(report.image_note)+'</p>' : '')+'</section>').join('')+
+        (!result ? purchase(guide) : '')+
         (!result && (list(guide.offers).length || list(guide.offer_evidence).length || guide.offer_coverage_note) ? '<h3>已见优惠</h3><ul>'+offers(guide)+'</ul>'+evidence(guide) : '')+
         (!result ? cartEvidence(guide) : '')+
         (guide.image_note && !result ? '<p>'+escape(guide.image_note)+'</p>' : '');
