@@ -481,7 +481,7 @@
         return;
       }
       state.handoffSignature = '';
-      const choices = list(invitation?.buttons).filter(item => ['finish','compare'].includes(item.id));
+      const choices = list(invitation?.buttons).filter(item => ['finish','compare','refresh','stop_observing'].includes(item.id));
       panel.classList.toggle('needs-human', Boolean(request) && !done);
       const heading = task.status === 'ERROR' ? '任务已中断' : task.status === 'PAUSED' ? '已暂停' : done ? '购买建议' : request?.title || '当前进度';
       const message = task.status === 'ERROR' ? asText(task.error) : request?.instructions || guide.message || 'AI 正在联网理解购买需求';
