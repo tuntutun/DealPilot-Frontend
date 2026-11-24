@@ -16,3 +16,13 @@ test('conditional opportunity cannot display or rank a claimed price', () => {
   assert.match(html,/条件待核实/);
   assert.match(html,/&lt;img/);
 });
+
+test('user basket labels total and item detail separately', () => {
+  const html = render({baseline:{status:'verified',amount_minor:88000,evidence_ref:'fresh',
+    label:'你勾选的待结算商品合计',price_basis:'user_selected_cart_total',selected_count:2,
+    items:[{title:'商品 <A>',spec:'白色',quantity:1}],item_details_complete:false,observing:true}});
+  assert.match(html,/已核实待结算合计/);
+  assert.match(html,/商品 &lt;A&gt;/);
+  assert.match(html,/部分商品明细尚未读全/);
+  assert.doesNotMatch(html,/当前只勾选本次商品/);
+});
