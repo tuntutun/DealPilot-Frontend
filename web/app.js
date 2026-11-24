@@ -364,7 +364,7 @@
     $('observe-device').disabled = archived || Boolean(guided);
     $('observe-device').classList.toggle('hidden', Boolean(guided));
     $('task-meta').innerHTML = `<span>当前平台<strong>${escape(platforms[task.platform] || task.platform || '待判断')}</strong></span><span>当前侧<strong>${task.side === 'TARGET' ? '目标平台' : task.side === 'SOURCE' ? '来源平台' : escape(task.side || '—')}</strong></span><span>数量<strong>${escape(task.input && task.input.quantity || '—')}</strong></span><span>最后更新<strong>${escape(date(task.updated_at))}</strong></span>`;
-    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','选择购买规格'],['CART','购物车核价'],['DONE','购买建议']] : phases;
+    const route = guided ? [['DEMAND','AI 联网理解需求'],['SEARCH','AI 站内搜索'],['CHOOSE','在平台选品'],['DETAIL_OFFER','查看优惠'],['USER_CART','选择购买规格'],['CART','勾选与核价'],['DONE','购买建议']] : phases;
     const phaseIndex = route.findIndex(([id]) => id === task.phase);
     $('phase-rail').innerHTML = route.map(([id, title], index) => `<span class="phase-step${index === phaseIndex ? ' active' : index < phaseIndex ? ' complete' : ''}"${index === phaseIndex ? ' aria-current="step"' : ''}>${escape(title)}</span>`).join('');
     renderObservation();
@@ -481,7 +481,7 @@
         return;
       }
       state.handoffSignature = '';
-      const choices = list(invitation?.buttons).filter(item => ['finish','compare'].includes(item.id));
+      const choices = list(invitation?.buttons).filter(item => ['finish','compare','refresh','stop_observing'].includes(item.id));
       panel.classList.toggle('needs-human', Boolean(request) && !done);
       const heading = task.status === 'ERROR' ? '任务已中断' : task.status === 'PAUSED' ? '已暂停' : done ? '购买建议' : request?.title || '当前进度';
       const message = task.status === 'ERROR' ? asText(task.error) : request?.instructions || guide.message || 'AI 正在联网理解购买需求';
