@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const M = require('../web/mobile-model');
 const clone = value => JSON.parse(JSON.stringify(value));
 const ref = 'a'.repeat(32), newerRef = 'b'.repeat(32);
+const quoteSourceFixture = require('./fixtures/quote-source-b9.json');
 function report(platform = 'JD', amount = 169900, basket = false) {
   return {platform, cart_frame_ref: ref, cart_observed_at: '2026-11-25T01:38:00Z', quote_pending: false,
     cart: basket ? {quote_scope: 'user_selected_cart', basket_total_minor: amount, selected_count: 2}
@@ -37,6 +38,31 @@ test('projects actual guided purchase fields and leaves input untouched', () => 
   assert.equal(rows[0].observedAt, '2026-11-25T01:38:00Z');
   assert.equal(rows[0].configuration, '黑色');
   assert.deepEqual(t, before);
+});
+
+test('actual b9 source amount remains Taobao while active JD target has no quote', () => {
+  const t=clone(quoteSourceFixture),before=clone(t),rows=M.purchase(t);
+  assert.equal(t.platform,'JD');assert.equal(t.context.runtime.side,'TARGET');
+  assert.deepEqual(rows.map(row=>[row.side,row.platform,row.verified,row.amountMinor]),[
+    ['source','TAOBAO_FAMILY',true,789900],['target','JD',false,null]]);
+  assert.equal(rows[0].platformLabel,'淘宝 / 天猫');
+  assert.equal(rows[0].evidenceRef,t.context.platform_reports.source.cart_frame_ref);
+  assert.deepEqual(t,before);
+  t.result.platform_reports=clone(t.context.platform_reports);delete t.context.platform_reports;
+  assert.deepEqual(M.purchase(t).map(row=>[row.platform,row.amountMinor]),[['TAOBAO_FAMILY',789900],['JD',null]]);
+});
+
+test('quote platform uses its own report or same-side metadata, never the active target', () => {
+  const t=clone(quoteSourceFixture);
+  t.context.source_platform='JD';
+  assert.equal(M.purchase(t)[0].platform,'TAOBAO_FAMILY','explicit report platform takes precedence');
+  delete t.context.platform_reports.source.platform;t.context.source_platform='TAOBAO_FAMILY';
+  assert.equal(M.purchase(t)[0].platform,'TAOBAO_FAMILY');
+  delete t.context.source_platform;
+  assert.equal(M.purchase(t)[0].platformLabel,'平台待确认');
+  assert.equal(M.purchase(t)[0].amountMinor,789900,'unknown provenance cannot relabel this amount as JD');
+  t.context.platform_reports.source.purchase.platform='TAOBAO_FAMILY';
+  assert.equal(M.purchase(t)[0].platform,'TAOBAO_FAMILY');
 });
 
 test('zero is an observed price; strings, booleans, negative or unsafe integers are not', () => {
@@ -170,6 +196,13 @@ test('legacy quote needs explicit per-side verification and supporting observati
   t.result.price_status.source = 'VERIFIED';
   delete t.context.source_quote.observation;
   assert.equal(M.purchase(t)[0].verified, false);
+});
+
+test('nested legacy quote inherits its report platform before unrelated task metadata', () => {
+  const t=legacy(),cart=t.context.source_quote;delete cart.platform;
+  t.platform='JD';t.context.source_platform='JD';t.context.source_quote={platform:'TAOBAO_FAMILY',cart};
+  assert.equal(M.purchase(t)[0].platformLabel,'淘宝 / 天猫');
+  assert.equal(M.purchase(t)[0].verified,true);
 });
 
 test('legacy review conflicts, missing fields, invalidation and conditional amounts stay unverified', () => {

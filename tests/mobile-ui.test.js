@@ -8,6 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../web/mobile-app.js'), 'ut
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return {promise, resolve, reject}; };
 const reply = (body, status = 200) => ({ok: status >= 200 && status < 300, status, json: async () => body});
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const quoteSourceFixture = require('./fixtures/quote-source-b9.json');
 
 // Execute the shipped controller with real presentation modules. The small DOM
 // boundary below only records markup/focus; layout is covered by browser QA.
@@ -71,6 +72,38 @@ function demand(id = 'task-a', handoff = 'handoff-a') {
     manual_request: {id: handoff, type: 'guided_demand', platform: 'JD', review: {product: '耳机', query: '耳机'},
       buttons: [{id: 'confirm_search', label: '确认并搜索'}, {id: 'revise_demand', label: '修改需求'}]}};
 }
+
+test('actual b9 recent, history and archived cards bind 7899 to the source Taobao report', async () => {
+  const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);
+  for(const view of ['home','history']){
+    h.state.view=view;h.render(true);
+    const card=h.html().match(/<button class="task-card"[\s\S]*?<\/button>/)?.[0];
+    assert.ok(card);assert.match(card,/淘宝 \/ 天猫 · 待结算合计 ¥7,899\.00/);
+    assert.doesNotMatch(card,/京东 · 待结算合计/);
+  }
+  t.archived_at='2026-11-25T07:00:00Z';h.state.view='history';h.state.archived=true;h.render(true);
+  assert.match(h.html(),/淘宝 \/ 天猫 · 待结算合计 ¥7,899\.00/);
+  assert.doesNotMatch(h.html(),/京东 · 待结算合计/);
+});
+
+test('b9 result and evidence detail keep the verified source and unquoted JD target separate', async () => {
+  const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);h.render(true);
+  const html=h.html(),source=html.match(/<section class="result-hero">[\s\S]*?<\/section>/)?.[0];
+  const target=html.match(/<section class="card quote-unverified">[\s\S]*?<\/section>/)?.[0];
+  assert.match(source,/淘宝 \/ 天猫/);assert.match(source,/7,899\.00/);assert.doesNotMatch(source,/京东/);
+  assert.match(target,/京东/);assert.match(target,/等待核价/);assert.doesNotMatch(target,/7,899\.00/);
+  h.quoteDetail(0);assert.match(h.elements.get('sheet').innerHTML,/淘宝 \/ 天猫 · 购买依据/);
+  assert.match(h.elements.get('sheet').innerHTML,/¥7899\.00/);
+  h.quoteDetail(1);assert.match(h.elements.get('sheet').innerHTML,/京东 · 购买依据/);
+  assert.doesNotMatch(h.elements.get('sheet').innerHTML,/7899\.00|7,899\.00/);
+});
+
+test('a list-card amount with unknown origin never borrows the active task platform', async () => {
+  const t=structuredClone(quoteSourceFixture);delete t.context.source_platform;delete t.context.platform_reports.source.platform;
+  const h=await harness();h.attach(t);h.state.view='history';h.render(true);
+  assert.match(h.html(),/平台待确认 · 待结算合计 ¥7,899\.00/);
+  assert.doesNotMatch(h.html(),/京东 · 待结算合计/);
+});
 
 test('creation dispatches the actual API payload once even under repeated submit', async () => {
   const send = deferred(), created = {...demand(), status: 'RUNNING', manual_request: null};

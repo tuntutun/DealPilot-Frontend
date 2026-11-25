@@ -105,10 +105,9 @@
     if (!reason && has(cart, cartAmountKey) && cart[cartAmountKey] !== base.amount_minor) reason = '金额与当前购物车记录不一致';
     if (!reason && !basket && quantity(base.quantity) !== null && quantity(cart.quantity) !== null && base.quantity !== cart.quantity)
       reason = '数量与当前购物车记录不一致';
-    const verified = !reason;
+    const verified = !reason, platform = text(source.platform) || text(purchase.platform) || text(task.context?.[side + '_platform']);
     return {
-      side, platform: text(source.platform) || text(task.context?.[side + '_platform']),
-      platformLabel: platformLabel(source.platform || task.context?.[side + '_platform']),
+      side, platform, platformLabel: platformLabel(platform),
       label: basket ? '你勾选的待结算商品合计' : text(base.label) || '本次商品购物车价',
       status: verified ? 'verified' : 'pending', verified, amountMinor: verified ? base.amount_minor : null,
       priceBasis: text(base.price_basis), basket, product: basket ? '' : text(base.product),
@@ -147,7 +146,7 @@
     else if (quote.conditional_price || list(quote.missing_fields).length || list(quote.unverified_details).length || ev.blocking === true)
       reason = '报价仍有条件或待核实信息';
     if (!reason && ['CONFLICT', 'INSUFFICIENT'].includes(ev.verdict)) reason = '报价存在未解决的复核冲突';
-    const verified = !reason, platform = text(quote.platform) || text(task.context?.[side + '_platform']);
+    const verified = !reason, platform = text(quote.platform) || text(source.platform) || text(task.context?.[side + '_platform']);
     const base = {label: '本次商品购物车价', status: verified ? 'verified' : 'pending', amount_minor: verified ? quote.total_minor : null,
       price_basis: text(quote.price_basis), evidence_ref: evidenceRef, observed_at: text(quote.captured_at),
       product: text(quote.product_title) || text(quote.title), configuration: attributes(quote.configuration), quantity: quantity(quote.quantity), shop: text(quote.shop)};

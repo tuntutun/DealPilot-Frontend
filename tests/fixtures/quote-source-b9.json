@@ -1,0 +1,73 @@
+{
+  "id": "b9-quote-source",
+  "status": "COMPLETED",
+  "phase": "DONE",
+  "side": "TARGET",
+  "platform": "JD",
+  "input": {
+    "text": "笔记本电脑",
+    "quantity": 1
+  },
+  "context": {
+    "runtime": {
+      "side": "TARGET"
+    },
+    "source_platform": "TAOBAO_FAMILY",
+    "target_platform": "JD",
+    "guided": {
+      "step": "result",
+      "platform": "JD",
+      "cart": {},
+      "purchase": {
+        "baseline": {
+          "label": "按当前选择购买",
+          "status": "pending",
+          "amount_minor": null,
+          "price_basis": "cart_selected_total",
+          "evidence_ref": null
+        }
+      }
+    },
+    "platform_reports": {
+      "source": {
+        "platform": "TAOBAO_FAMILY",
+        "cart_frame_ref": "880a938818fc46029348f7a4904d6860",
+        "quote_pending": false,
+        "cart": {
+          "quote_scope": "user_selected_cart",
+          "basket_total_minor": 789900,
+          "selected_count": 1
+        },
+        "purchase": {
+          "baseline": {
+            "label": "你勾选的待结算商品合计",
+            "status": "verified",
+            "amount_minor": 789900,
+            "price_basis": "user_selected_cart_total",
+            "evidence_ref": "880a938818fc46029348f7a4904d6860",
+            "selected_count": 1
+          }
+        }
+      },
+      "target": {
+        "platform": "JD",
+        "cart_frame_ref": null,
+        "quote_pending": false,
+        "cart": {},
+        "purchase": {
+          "baseline": {
+            "label": "按当前选择购买",
+            "status": "pending",
+            "amount_minor": null,
+            "price_basis": "cart_selected_total",
+            "evidence_ref": null
+          }
+        }
+      }
+    }
+  },
+  "result": {
+    "result_kind": "GUIDED_SHOPPING",
+    "quote_status": "incomplete"
+  }
+}
