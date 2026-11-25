@@ -156,6 +156,91 @@ test('a coupon checkout entry is shown as a condition and never proof of payment
 
 const rulesFixture=require('./fixtures/offer-rules-48b9.json').context.guided.purchase;
 const memberFixture=require('./fixtures/member-card-5882.json');
+const b9Fixture=require('./fixtures/offer-dedup-b9.json');
+const b9Rewards=()=>structuredClone(b9Fixture.benefits);
+const b9Direct=()=>structuredClone(b9Fixture.offer_ledger.filter(row=>row.kind==='DIRECT_DISCOUNT'&&row.amount_minor===30000));
+test('real old b9 displays one Tmall reward, one 300 offer and one estimate with all sources',()=>{
+  const before=JSON.stringify(b9Fixture),rewards=benefits(b9Fixture),offers=offerRows(b9Fixture),rules=offerRules(b9Fixture);
+  assert.equal(b9Fixture.benefits.length,2);assert.equal(b9Fixture.offer_ledger.length,7);
+  assert.equal(rewards.length,1);assert.equal(rewards[0].amount,'预计 789 天猫积分');
+  assert.equal(rewards[0].state,'满足条件后获得');assert.equal(rewards[0].credited,false);
+  assert.deepEqual(rewards[0].raw.scope_variants,['ITEM','PLATFORM']);assert.equal(rewards[0].raw.scope_conflict,true);
+  assert.equal(rewards[0].evidenceRefs.length,2);assert.equal(rewards[0].raw.evidence_regions.length,2);
+  assert.ok(rewards[0].raw.source_variants.some(row=>row.source_text.includes('天猫积枳分')));
+  assert.equal(offers.length,3);const direct=offers.find(row=>row.raw.amount_minor===30000);
+  assert.equal(direct.status,'商品页已享');assert.equal(direct.raw.application_basis,'detail_display');
+  assert.deepEqual(direct.details,['单件可用','无使用门槛','限时优惠']);
+  assert.equal(direct.raw.presentation_fact_ids.length,3);assert.equal(direct.raw.evidence_refs.length,2);
+  assert.equal(direct.raw.evidence_regions.length,3);assert.equal(rules.length,2);
+  const estimate=rules.find(row=>row.kind==='price_estimate');
+  assert.equal(estimate.raw.evidence_refs.length,2);assert.equal(estimate.raw.evidence_regions.length,2);
+  assert.ok(estimate.raw.source_variants.some(row=>row.source_text.endsWith('详情惰>')));
+  const compact=renderOffers(b9Fixture,{compact:true}),html=render(b9Fixture);
+  assert.equal((compact.match(/超级立减300元/g)||[]).length,1);
+  assert.equal((compact.match(/预计 789 天猫积分/g)||[]).length,1);
+  assert.equal((compact.match(/系统根据可享活动 \/ 优惠的预估值/g)||[]).length,1);
+  assert.match(compact,/适用范围有分歧/);assert.doesNotMatch(compact,/已到账|已含在合计中/);
+  assert.match(html,/7899\.00/);assert.doesNotMatch(html,/7599\.00|789\.00/);
+  assert.equal(JSON.stringify(b9Fixture),before);
+});
+test('Tmall reward matching rejects different terms, identities, direction and reward metadata',()=>{
+  const changes=[row=>{row.platform='JD';},row=>{row.product='其他商品';},row=>{row.shop='另一店铺';},row=>{row.scope='SHOP';},
+    row=>{row.reward.quantity=790;},row=>{row.reward.unit='京豆';},row=>{row.reward.direction='redemption';},
+    row=>{row.reward.quantity_basis='up_to';},row=>{row.reward.status='credited';},row=>{row.reward.program='店铺积分';},
+    row=>{row.reward.expiry_text='有效期7天';},row=>{row.reward.redemption_text='满100可用';},row=>{row.reward.cash_equivalent_minor=789;},
+    row=>{row.condition+='；会员专享';},row=>{row.source_text+='；仅限会员';},row=>{row.reward.condition+='；限新客';},
+    row=>{row.source_variants[0].condition+='；有效期7天';},row=>{row.source_fragments.push('88VIP专享');},
+    row=>{row.state='MEMBER_ONLY';},row=>{row.eligibility='unavailable';},row=>{row.source_variants[0].state='MEMBER_ONLY';},
+    row=>{row.source_variants[0].reward={...row.reward,program:'店铺积分'};},row=>{row.verification='unconfirmed';},
+    row=>{row.amount_minor=789;},row=>{row.source_text=row.source_text.replace('天猫积枳分','天猫积木分');}];
+  for(const change of changes){const rows=b9Rewards();change(rows[1]);assert.equal(benefits({benefits:rows}).length,2,String(change));}
+  const rows=b9Rewards();rows[1].source_text='购买预计可得789积分';
+  assert.equal(benefits({benefits:rows}).length,2,'unbranded equal quantities do not identify one reward');
+});
+test('reward duplicates across the benefits and ledger entry points keep one merged view',()=>{
+  const [a,b]=b9Rewards();
+  assert.equal(benefits({benefits:[a],offer_ledger:[a,b]}).length,1);
+  assert.equal(benefits({benefits:[b],offer_ledger:[a,b]})[0].amount,'预计 789 天猫积分');
+});
+test('direct offer matching retains different qualification sets and numeric metadata',()=>{
+  const changes=[row=>{row.condition+='；满1000元可用';},row=>{row.source_text+='；有效期至2026.12.31';},
+    row=>{row.source_fragments.push('88VIP专享');},row=>{row.source_variants[0].condition+='；限领2张';},
+    row=>{row.condition=row.condition.replace('单件可用','两件可用');},row=>{row.threshold_minor=10000;},
+    row=>{row.amount_minor=30100;},row=>{row.percent_off=3;},row=>{row.scope='SHOP';},row=>{row.shop='另一店铺';},
+    row=>{row.product='另一商品';},row=>{row.platform='JD';},row=>{row.state='MEMBER_ONLY';},
+    row=>{row.state='EXPIRED';},row=>{row.available=false;},row=>{row.verification='image_observed';},
+    row=>{row.source_variants[0].amount_minor=50000;},row=>{row.source_variants[0].threshold_minor=50100;},
+    row=>{row.source_text=row.source_text.replace('¥300','¥301');}];
+  for(const change of changes){const [a,b]=b9Direct();change(b);assert.equal(offerRows({offer_ledger:[a,b]}).length,2,String(change));}
+});
+test('bare direct title joins only one compatible complete group regardless of row order',()=>{
+  const [a,b,summary]=b9Direct(),other=structuredClone(a);other.fact_id='different-qualified-offer';other.condition+='；仅限新客';
+  assert.equal(offerRows({offer_ledger:[summary,b,a]}).length,1);
+  const ambiguous=offerRows({offer_ledger:[summary,a,b,other]});
+  assert.equal(ambiguous.length,3);assert.ok(ambiguous.some(row=>row.id===summary.fact_id));
+  const different=structuredClone(summary);different.threshold_minor=10000;
+  assert.equal(offerRows({offer_ledger:[a,b,different]}).length,2);
+});
+test('explicit conditional conflicts downgrade a merged direct offer and a title cannot establish cart application',()=>{
+  const [a,b,summary]=b9Direct();a.application='conditional';a.applied='CONDITIONAL';
+  let rows=offerRows({offer_ledger:[a,b,summary]});assert.equal(rows.length,1);
+  assert.equal(rows[0].group,'conditional');assert.equal(rows[0].raw.application_basis,'unconfirmed');
+  assert.ok(rows[0].raw.source_variants.some(row=>row.application==='applied'));
+  const regular=b9Direct();Object.assign(regular[2],{application:'applied',application_basis:'cart',applied_in:'cart'});
+  rows=offerRows({offer_ledger:regular});assert.equal(rows.length,1);assert.equal(rows[0].status,'商品页已享');
+  assert.equal(rows[0].raw.application_basis,'detail_display');
+  Object.assign(regular[0],{application:'applied',application_basis:'cart',applied_in:'cart'});
+  rows=offerRows({offer_ledger:regular});assert.equal(rows.length,1);assert.equal(rows[0].status,'已含在合计中');
+  assert.equal(rows[0].raw.application_basis,'cart','a complete verified cart-applied row retains its stronger evidence');
+});
+test('estimate template matching requires the same scope and exact no-number disclaimer',()=>{
+  const originals=b9Fixture.offer_rules.filter(row=>row.kind==='price_estimate');
+  const changes=[row=>{row.scope='section';},row=>{row.scope_label='其他面板';},row=>{row.applies_to_text='会员优惠';},
+    row=>{row.source_text+='，限会员';},row=>{row.source_text=row.source_text.replace('预估值','最终价格');},
+    row=>{row.source_text=row.source_text.replace('预估值','预估值300元');},row=>{row.source_text=row.source_text.replace('可亨','可用');},
+    row=>{row.verification='unconfirmed';}];
+  for(const change of changes){const rows=structuredClone(originals);change(rows[1]);assert.equal(offerRules({offer_rules:rows}).length,2,String(change));}
+});
 test('actual old 5882 renders one member card and one expected Tmall reward without rewriting history',()=>{
   const before=JSON.stringify(memberFixture),rows=offerRows(memberFixture);
   assert.equal(memberFixture.offer_ledger.length,3);
