@@ -173,6 +173,33 @@ test('basket amounts and pending promotions remain separate in summary and evide
   assert.doesNotMatch(detail, /¥440\.00|¥420\.00/);
 });
 
+test('recorded bean reward is visible on the result card and has readable conditions and source in detail', async () => {
+  const ref='dc2f1c94d8ce4acc92624007d78b557a',reward={fact_id:'beans',kind:'COINS',benefit_type:'points',verification:'image_verified',
+    source_text:'订单完成后最高可返539京豆，以订单实际返豆为准',label:'京东购物返京豆',evidence_refs:[ref],
+    reward:{quantity:539,unit:'京豆',quantity_basis:'up_to',status:'conditional',condition:'订单完成后，特殊渠道不参与',evidence_refs:[ref]}};
+  const row={platform:'JD',cart_frame_ref:'a'.repeat(32),purchase:{baseline:{status:'verified',amount_minor:1078800,evidence_ref:'a'.repeat(32),
+    price_basis:'user_selected_cart_total'},benefits:[reward],offer_ledger:[reward]}};
+  const t={id:'task-a',status:'COMPLETED',context:{guided:{step:'result'},platform_reports:{source:row}}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/benefits-preview[\s\S]*最高 539 京豆/);
+  assert.ok(h.html().indexOf('最高 539 京豆')<h.html().indexOf('data-quote="0"'));
+  assert.match(h.html(),/满足条件后获得/);assert.doesNotMatch(h.html(),/已到账|¥5\.39/);
+  h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
+  assert.match(detail,/有效期<\/dt><dd>尚未读到/);
+  assert.match(detail,/权益来源截图/);
+  assert.match(detail,new RegExp('/artifacts/task-a/screen-'+ref+'\\.png'));
+});
+
+test('old reports recover noncash reward text from raw offers without changing quote', async () => {
+  const t={id:'task-a',status:'COMPLETED',context:{guided:{step:'result'},platform_reports:{source:{platform:'JD',
+    purchase:{baseline:{status:'pending',price_basis:'user_selected_cart_total'},benefits:[],offer_ledger:[]},
+    offers:[{kind:'COINS',text:'订单完成后最高返539京豆',amount_minor:5390,verification:'image_verified',evidence_ref:'<img src=x>'}]}}}};
+  const h=await harness();h.attach(t);h.render(true);h.quoteDetail(0);
+  assert.match(h.html(),/最高返539京豆/);assert.match(h.html(),/等待核价/);
+  const detail=h.elements.get('sheet').innerHTML;
+  assert.match(detail,/&lt;img src=x&gt;/);assert.doesNotMatch(detail,/<img src=x|screen-<img|¥53\.90|已到账/);
+});
+
 test('untrusted task content is escaped and remote artifact URLs cannot become evidence images', async () => {
   const attack = '<img src=x onerror=alert(1)>', t = demand();
   t.input.text = attack;t.manual_request.review.product = attack;t.manual_request.review.query = attack;
