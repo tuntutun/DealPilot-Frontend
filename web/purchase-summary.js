@@ -12,6 +12,7 @@
       const source = text(row.source_text) || text(row.text), label = text(row.label);
       const semantics = [source, label, text(row.condition)].join(' ');
       const type = text(row.benefit_type);
+      const redemption = type === 'coin_redemption' || reward.direction === 'redemption';
       const points = type === 'points' || !type && (['POINTS', 'COINS'].includes(row.kind) || /积分|京豆|淘金币/.test(semantics));
       if (!declared && type === 'cash_discount') continue;
       if (!declared && !points && !(type && type !== 'cash_discount') && !/返现|返利|返红包|返.{0,8}券|赠品|赠送|息费|贴息/.test(semantics)) continue;
@@ -22,14 +23,15 @@
       const quantity = Number.isSafeInteger(reward.quantity) && reward.quantity >= 0 ? reward.quantity : null;
       const unit = text(reward.unit);
       const basis = ['up_to', 'estimated', 'stated'].includes(reward.quantity_basis) ? reward.quantity_basis : 'unknown';
-      const credited = reward.status === 'credited' && row.verification === 'image_verified' && refs.length > 0 && !['up_to', 'estimated'].includes(basis);
+      const credited = !redemption && reward.status === 'credited' && row.verification === 'image_verified' && refs.length > 0 && !['up_to', 'estimated'].includes(basis);
       const conditional = reward.status === 'conditional';
-      const state = credited ? '已到账' : conditional ? '满足条件后获得' : '到账情况待核实';
-      const prefix = basis === 'up_to' ? '最高 ' : basis === 'estimated' ? '预计 ' : '';
-      const amount = quantity !== null && unit ? prefix + quantity.toLocaleString('zh-CN') + ' ' + unit : '';
+      const state = redemption ? '抵扣条件待核实' : credited ? '已到账' : conditional ? '满足条件后获得' : '到账情况待核实';
+      const prefix = redemption ? basis === 'up_to' ? '最多使用 ' : basis === 'estimated' ? '预计使用 ' : '使用 ' : basis === 'up_to' ? '最高 ' : basis === 'estimated' ? '预计 ' : '';
+      const program = text(reward.program);
+      const amount = quantity !== null && unit ? prefix + quantity.toLocaleString('zh-CN') + ' ' + (program || unit) : '';
       const title = text(row.display?.title) || label || (source.length <= 28 ? source : '') || (points ? '积分与京豆奖励' : type === 'financing_benefit' ? '分期息费权益' : '其他权益');
-      rows.push({raw:row,title, source, type, points, amount, quantity, unit, state, credited,
-        condition: text(reward.condition) || text(row.condition), expiry: text(reward.expiry_text), redemption: text(reward.redemption_text), evidenceRefs: refs});
+      rows.push({raw:row,title, source, type, points, amount, quantity, unit, state, credited, redemption, program,
+        condition: text(reward.condition) || text(row.condition), expiry: text(reward.expiry_text), redemptionText: text(reward.redemption_text), evidenceRefs: refs});
     }
     return rows.sort((a, b) => Number(b.points) - Number(a.points));
   }
@@ -45,13 +47,13 @@
     const shown = compact ? rows.slice(0, 2) : rows;
     const items = shown.map(row => {
       const title = row.amount || row.title;
-      const state = row.points || ['gift','later_reward'].includes(row.type) ? row.state : '适用条件待核实';
+      const state = row.redemption || row.points || ['gift','later_reward'].includes(row.type) ? row.state : '适用条件待核实';
       const heading = `<span class="offer-title">${escape(title)}</span><span class="badge ${row.credited ? 'teal' : 'orange'}">${state}</span>`;
       if (compact) return `<div class="benefit-item offer-mini"><div class="benefit-top">${heading}</div></div>`;
       const condition = row.condition || row.source || '获得条件尚未读到';
-      return `<details class="offer-detail benefit-item"><summary><div class="benefit-top">${heading}</div><span class="offer-expand-hint">查看条件与来源</span></summary><div class="offer-expanded"><dl class="benefit-rules"><div><dt>获得条件</dt><dd>${escape(condition === row.source ? '以原始条款为准，详见下方' : condition)}</dd></div>${!row.amount ? '<div><dt>数量</dt><dd>尚未读到可确认的数量与单位</dd></div>' : ''}<div><dt>有效期</dt><dd>${escape(row.expiry || '尚未读到')}</dd></div><div><dt>使用 / 抵扣规则</dt><dd>${escape(row.redemption || '尚未读到')}</dd></div></dl>${sourceDetails(row.raw, options)}</div></details>`;
+      return `<details class="offer-detail benefit-item"><summary><div class="benefit-top">${heading}</div><span class="offer-expand-hint">查看条件与来源</span></summary><div class="offer-expanded"><dl class="benefit-rules"><div><dt>${row.redemption ? '抵扣条件' : '获得条件'}</dt><dd>${escape(condition)}</dd></div>${!row.amount ? '<div><dt>数量</dt><dd>尚未读到可确认的数量与单位</dd></div>' : ''}<div><dt>有效期</dt><dd>${escape(row.expiry || '尚未读到')}</dd></div><div><dt>使用 / 抵扣规则</dt><dd>${escape(row.redemptionText || '尚未读到')}</dd></div></dl>${sourceDetails(row.raw, options)}</div></details>`;
     }).join('');
-    return `<section class="purchase-benefits ${compact ? 'benefits-preview' : 'benefits-detail'}" aria-label="积分与其他权益"><div class="benefits-heading"><h4>积分等其他权益</h4><span>${rows.length} 项</span></div>${items}${compact && rows.length > shown.length ? `<p class="benefits-more">另有 ${rows.length - shown.length} 项权益，展开查看。</p>` : ''}<p class="benefits-note">单独记录，不抵扣本次现金支出。</p></section>`;
+    return `<section class="purchase-benefits ${compact ? 'benefits-preview' : 'benefits-detail'}" aria-label="积分与其他权益"><div class="benefits-heading"><h4>积分等其他权益</h4><span>${rows.length} 项</span></div>${items}${compact && rows.length > shown.length ? `<p class="benefits-more">另有 ${rows.length - shown.length} 项权益，展开查看。</p>` : ''}<p class="benefits-note">${rows.some(row=>row.redemption)?'权益不另行折现，已计入平台合计的抵扣不重复扣减。':'单独记录，不抵扣本次现金支出。'}</p></section>`;
   }
   function offerRows(purchase) {
     const rows=[], ids=new Set(), seen=new Set();
@@ -76,6 +78,79 @@
     }
     return rows;
   }
+  function offerRules(purchase) {
+    const candidates=[...list(purchase?.offer_rules)];
+    // Old saved tasks carried section restrictions only inside verified coupons.
+    for(const row of list(purchase?.offer_ledger)){
+      if(row.verification!=='image_verified'||!refsFor(row).length)continue;
+      for(const original of [row,...list(row.source_variants)]){
+        const value=[original.condition,original.source_text,original.text,...list(original.source_fragments)].map(text).join('；');
+        const match=value.match(/(?:店[铺鋪]优惠\s*)?(?:以下|此处)优惠(?:不可|不能|不支持)叠加使用/);
+        const refs=original.evidence_ref?[original.evidence_ref]:list(original.evidence_refs);
+        if(match&&refs.length)candidates.push({kind:'non_stackable',scope:'section',applies_to_text:match[0].includes('以下')?'以下优惠':'此处优惠',scope_label:/店[铺鋪]优惠/.test(match[0])?'店铺优惠':'该区域优惠',source_text:match[0],verification:'image_verified',evidence_refs:refs,evidence_bounds:original.evidence_bounds});
+      }
+    }
+    const rows=[],seen=new Map(),legacy=new Map();
+    for(const raw of candidates){
+      const row=object(raw),source=text(row.source_text),refs=refsFor(row),kind=text(row.kind);
+      if(!source||!refs.length||!['non_stackable','price_estimate','included_benefits','eligibility'].includes(kind))continue;
+      const supported=['image_observed','image_verified'].includes(row.verification);
+      const exact=[kind,text(row.scope),text(row.scope_label),text(row.applies_to_text),canonical(source).replace(/鋪/g,'铺')].join('|');
+      const id=text(row.id),key=id?'id:'+id:exact;
+      const existing=seen.get(key)||(!id?legacy.get(exact):null);
+      if(existing){existing.raw.evidence_refs=[...new Set([...refsFor(existing.raw),...refs])];existing.raw.source_variants.push({...row,text:source});continue;}
+      let summary=source,detail='';
+      if(supported&&kind==='non_stackable')summary='此处'+(text(row.scope_label)||'该区域优惠')+'不可叠加；适用范围以该区域原文为准。';
+      if(kind==='non_stackable'&&text(row.applies_to_text)&&!['以下优惠','此处优惠'].includes(text(row.applies_to_text)))detail='限定对象：'+text(row.applies_to_text);
+      if(kind==='included_benefits'){
+        if(supported)summary='页面提示当前展示价已计入多项权益。';
+        detail='这是页面总体说明，不能据此确认每项权益的数量或抵扣额。';
+      }
+      const item={kind,supported,summary,detail,raw:{...row,evidence_refs:refs,source_variants:[...list(row.source_variants)]}};
+      seen.set(key,item);legacy.set(exact,item);rows.push(item);
+    }
+    return rows;
+  }
+  function renderRules(purchase, options={}) {
+    const rows=offerRules(purchase);if(!rows.length)return '';
+    return `<section class="offer-rules" aria-label="重要使用限制"><h4>先看使用限制</h4>${rows.map(row=>`<div class="offer-rule"><p class="offer-rule-text">${row.supported?'':'待核实：'}${escape(row.summary)}</p>${row.detail?`<p class="offer-rule-context">${escape(row.detail)}</p>`:''}${sourceDetails(row.raw,options)}</div>`).join('')}</section>`;
+  }
+  function rewardReview(purchase) {
+    const topics=value=>[...new Set((value.match(/天猫积分|京豆|淘金币|积分/g)||[]))];
+    const rows=[],seen=new Map(),known=benefits(purchase);
+    const candidates=[...list(purchase?.missing_information).filter(g=>!g.blocks_cart_quote),...list(purchase?.offer_rules).filter(r=>r.kind==='included_benefits')];
+    for(const value of candidates){
+      const row=object(value),source=text(row.source_text),names=topics(source),refs=refsFor(row);
+      if(!names.length||!source||!refs.length||known.some(benefit=>canonical(benefit.source)===canonical(source)))continue;
+      const key=canonical(source),existing=seen.get(key);
+      if(existing){existing.raw.evidence_refs=[...new Set([...refsFor(existing.raw),...refs])];continue;}
+      const item={topics:names,raw:{...row,evidence_refs:refs},message:'页面提到'+names.join('、')+'，具体数量和使用方式尚未核实。'};
+      seen.set(key,item);rows.push(item);
+    }
+    const platform=text(purchase?.platform)||text(list(purchase?.offer_ledger)[0]?.platform);
+    const observed=known.flatMap(row=>topics([row.source,row.title,row.unit,row.program].join(' '))).concat(rows.flatMap(row=>row.topics));
+    const missing=platform==='TAOBAO_FAMILY'?['淘金币','天猫积分'].filter(name=>!observed.includes(name)):[];
+    return {rows,missing};
+  }
+  function renderRewardReview(purchase,options={}){
+    const review=rewardReview(purchase);if(!review.rows.length&&!review.missing.length)return '';
+    return `<section class="reward-review" aria-label="权益核对进度"><h4>权益还需核对</h4>${review.rows.map(row=>`<div class="reward-review-row"><p>${escape(row.message)}</p>${sourceDetails(row.raw,options)}</div>`).join('')}${review.missing.length?`<p class="reward-unobserved">尚未读到${escape(review.missing.join('、'))}明细；未读到不等于没有。</p>`:''}</section>`;
+  }
+  function offerCapture(purchase){
+    const capture=object(purchase?.offer_capture),platform=text(capture.platform)||text(purchase?.platform)||text(list(purchase?.offer_ledger)[0]?.platform);
+    if(platform!=='JD')return null;
+    const tabs=['已享受优惠','可再享优惠','开通立享'].map(name=>{
+      const row=list(capture.tabs).find(tab=>tab?.name===name)||{},refs=list(row.evidence_refs).map(text).filter(Boolean);
+      const saved=row.status==='saved'&&refs.length>0;
+      return {name,saved,completed:saved&&row.completed===true,refs:saved?refs:[]};
+    });
+    return {tabs,complete:tabs.every(tab=>tab.completed),reason:text(capture.reason)||(!list(capture.tabs).length?'未保留逐页签核验记录':'')};
+  }
+  function renderCapture(purchase,options={}){
+    const capture=offerCapture(purchase);if(!capture)return '';
+    const images=typeof options.renderEvidence==='function'?capture.tabs.flatMap(tab=>tab.refs.map(ref=>options.renderEvidence(ref,tab.name+'截图'))).join(''):'';
+    return `<section class="offer-capture" aria-label="京东优惠页签采集"><h4>京东优惠页签采集</h4><div class="capture-tabs">${capture.tabs.map(tab=>`<div><span>${tab.name}</span><strong class="${tab.saved?'capture-saved':''}">${tab.saved?'已保存':'未核实'}</strong>${tab.saved&&!tab.completed?'<small>内容未读完</small>':''}</div>`).join('')}</div>${!capture.complete?`<p>${escape(capture.reason||'仍有页签未核实完整，不能据此认定优惠已全部读到。')}</p>`:'<p>以上仅表示页签采集状态；是否享用优惠仍以具体条款和平台合计为准。</p>'}${images?`<details class="capture-sources"><summary>查看页签截图</summary>${images}</details>`:''}</section>`;
+  }
   function renderOffers(purchase, options = {}) {
     const compact=options.compact===true, rows=offerRows(purchase);
     const groups=[['applied','页面已计入'],['conditional','满足条件可用'],['pending','优惠待核实']];
@@ -90,10 +165,11 @@
         return `<details class="offer-detail"><summary><div class="offer-top">${heading}</div><span class="offer-expand-hint">查看条件与来源</span></summary><div class="offer-expanded">${row.details.length?`<ul class="offer-terms">${row.details.map(term=>`<li>${escape(term)}</li>`).join('')}</ul>`:'<p>适用条件尚未读全。</p>'}${row.raw.opportunity&&list(row.raw.missing).length?`<p class="small">还需确认：${escape(row.raw.missing.join('、'))}</p>`:''}${row.status==='商品页已享'?'<p class="small">商品页标明已享，是否计入本次购物车合计仍以平台核价为准。</p>':''}${sourceDetails({...row.raw,source_text:row.source},options)}</div></details>`;
       }).join('')}${compact&&group.length>shown.length?`<p class="small">另有 ${group.length-shown.length} 项，展开查看。</p>`:''}</section>`;
     }).join('');
-    const supplemental=list(purchase?.missing_information).filter(g=>!g.blocks_cart_quote);
+    const supplemental=list(purchase?.missing_information).filter(g=>!g.blocks_cart_quote&&!/积分|京豆|淘金币/.test(text(g.source_text)));
     const gaps=supplemental.length?`<div class="offer-pending-note"><span>部分条款待核对</span>${compact?'':`<p>已保存的优惠会保留，暂不计入额外省钱金额。</p>`}</div>`:'';
     const rewards=renderBenefits(purchase,options);
-    return sections||rewards||gaps?`<div class="purchase-offers ${compact?'offers-preview':'offers-detail'}">${sections}${rewards}${gaps}</div>`:'';
+    const rules=renderRules(purchase,options),review=renderRewardReview(purchase,options),capture=renderCapture(purchase,options);
+    return sections||rewards||gaps||rules||review||capture?`<div class="purchase-offers ${compact?'offers-preview':'offers-detail'}">${rules}${sections}${rewards}${review}${capture}${gaps}</div>`:'';
   }
   function render(purchase, options = {}) {
     if (!purchase?.baseline) return '';
@@ -120,7 +196,7 @@
     const promotions = promoRows || promoTotal ? `<div class="purchase-promotions"><h4>购物车满减</h4>${promoRows ? '<ul>' + promoRows + '</ul>' : ''}${promoTotal}<p class="muted">已满足的满减由平台计入合计，不重复扣减；未满足的满减不计入省钱金额。</p></div>` : '';
     return `<section class="purchase-summary" aria-label="本次购买方案"><div class="purchase-baseline"><span>${escape(base.label)}</span><span class="badge ${verified ? 'teal' : 'orange'}">${verified ? (basket ? '已核实待结算合计' : '已核实购物车价') : '核价未完成'}</span><div class="purchase-amount">${verified ? '¥' + (base.amount_minor / 100).toFixed(2) : '等待核价'}</div>${base.product ? `<strong>${escape(base.product)}</strong>` : ''}<p>${escape(facts.join(' · '))}</p><p class="muted">${verified ? (basket ? '合计对应你在购物车勾选的整组商品，优惠不重复扣减。' + (base.observing ? '正在观测购物车变化。' : '') : '当前只勾选本次商品。优惠不再重复扣减；结算费用以平台后续页面为准。') : blocking.length ? '正在核对：' + escape(blocking.join('、')) + '。已完成的加购记录会保留。' : '已保存的优惠与选择证据可在下方查看。'}${time ? '<br>核价时间：' + escape(time) : ''}</p>${text(base.checkout_condition)||text(base.checkout_label)?`<p class="checkout-note">${escape(text(base.checkout_condition)||'平台结算入口：'+text(base.checkout_label))}</p>`:''}</div>${renderOffers(purchase, options)}${basket ? '<div class="purchase-items"><h4>'+(list(base.items).length?'已读取的勾选商品':'勾选商品明细')+'</h4>' + list(base.items).map(item => '<p><strong>' + escape(item.title) + '</strong><br>' + escape([item.spec, item.quantity ? '数量 ' + item.quantity : '', item.shop].filter(Boolean).join(' · ')) + '</p>').join('') + (!base.item_details_complete ? '<p class="muted">'+(verified?'部分商品明细尚未读全；上方金额为平台底部显示的整组待结算合计，不代表单品价格。':'勾选商品明细尚未读全，待结算合计仍需核对。')+'</p>' : '') + '</div>' : ''}${promotions}</section>`;
   }
-  const api = {render, benefits, renderBenefits, offerRows, renderOffers};
+  const api = {render, benefits, renderBenefits, offerRows, renderOffers, offerRules, rewardReview, offerCapture};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PurchaseSummary = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

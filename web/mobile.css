@@ -83,3 +83,24 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}body{fo
 .demand-sources ul{padding-left:18px;font-size:12px;line-height:1.8;margin:4px 0 12px}
 .demand-sources li{margin:6px 0;overflow-wrap:anywhere}
 .demand-sources a{color:#427455;text-decoration:underline}
+.offer-rules{padding:12px 13px;background:#fff6df;border:1px solid #eddfbc;border-radius:12px;margin:10px 0;color:#6d5735}
+.offer-rules h4,.reward-review h4{font-size:12px;margin:0 0 7px!important;color:inherit}
+.offer-rule+.offer-rule{border-top:1px solid #ebdfc6;margin-top:9px;padding-top:9px}
+.offer-rule-text{font-size:12px!important;line-height:1.8!important;margin:0!important;font-weight:550}
+.offer-rule-context{font-size:11px!important;line-height:1.8!important;margin:5px 0 0!important;color:#7c7059}
+.offer-rules .offer-source,.reward-review .offer-source{margin-top:3px;border-top:0;padding-top:0}
+.offer-rules .offer-source>summary,.reward-review .offer-source>summary{min-height:32px;font-size:11px;padding:7px 0 0}
+.reward-review{padding:12px 13px;background:#f2f5ef;border:1px solid #dfe6dc;border-radius:12px;margin:10px 0;color:#596e5e}
+.reward-review p{font-size:12px!important;line-height:1.8!important;margin:3px 0!important}
+.reward-review-row+.reward-review-row{margin-top:8px}
+.reward-review .reward-unobserved{font-size:11px!important;color:#768376;border-top:1px solid #dfe6dc;padding-top:8px;margin-top:8px!important}
+.reward-review>.reward-unobserved:first-of-type{border-top:0;padding-top:0;margin-top:0!important}
+.offer-capture{border:1px solid #e1e6de;border-radius:12px;background:#f8faf6;padding:12px 13px;margin:10px 0}
+.offer-capture h4{font-size:12px;color:#596e5e;margin:0 0 11px!important}
+.capture-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.capture-tabs>div{border-right:1px solid #e1e6de;min-width:0}
+.capture-tabs>div:last-child{border:0}
+.capture-tabs span,.capture-tabs strong,.capture-tabs small{display:block;font-size:11px;line-height:1.6;font-weight:400}
+.capture-tabs span{color:#6a796b;margin-bottom:5px}.capture-tabs strong{color:#977440}.capture-tabs strong.capture-saved{color:#3e7550}.capture-tabs small{color:#8a947f;font-size:10px;margin-top:3px}
+.offer-capture p{font-size:11px!important;color:#7c8778;line-height:1.8!important;margin:10px 0 0!important}
+.capture-sources>summary{font-size:11px;color:#5e7d63;cursor:pointer;min-height:35px;padding-top:10px}

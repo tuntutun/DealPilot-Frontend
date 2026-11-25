@@ -250,14 +250,15 @@ test('actual repeated coupon is one detail card with no second raw-offer section
   const t=structuredClone(require('./fixtures/offer-summary-3d4f.json'));
   const h=await harness();h.attach(t);h.render(true);
   assert.equal((h.html().match(/满100减20元店铺优惠券/g)||[]).length,1);
-  assert.doesNotMatch(h.html(),/不可叠加使用|not_visible_in_saved_image/);
+  assert.match(h.html(),/此处店铺优惠不可叠加；适用范围以该区域原文为准/);
+  assert.doesNotMatch(h.html(),/not_visible_in_saved_image/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
   assert.doesNotMatch(detail,/页面优惠说明|优惠原文片段|not_visible_in_saved_image|截图引用：/);
   assert.match(detail,/来源截图 1/);assert.match(detail,/25aca12f5f34487196cb0b2f8a662c9c\.png/);
-  assert.match(detail,/<summary>其他优惠截图<\/summary>/);
+  assert.match(detail,/权益还需核对/);
   for(const frame of t.context.guided.offer_evidence){
-    assert.equal(detail.split('src="'+frame.url+'"').length-1,1,'each real screenshot remains reachable once');
+    assert.ok(detail.includes('src="'+frame.url+'"'),'each real screenshot remains reachable through its related facts');
   }
 });
 
@@ -273,6 +274,7 @@ test('demand review keeps user intent, quantity and platform clear without block
   assert.match(html,/data-action="revise"/);assert.match(html,/data-guided="confirm_search"[^>]*>/);
   assert.doesNotMatch(html,/data-guided="confirm_search"[^>]*disabled/);
   assert.match(html,/未确定的规格不影响继续/);
+  assert.doesNotMatch(html,/京东优惠页签采集/,'capture status is not shown before any offer observation');
 });
 
 test('current demand research sources are expandable and safe without inventing a selected model', async () => {
@@ -284,4 +286,15 @@ test('current demand research sources are expandable and safe without inventing 
   assert.match(html,/最新的苹果手机<\/h2>/);assert.match(html,/已参考 1 个资料来源/);
   assert.match(html,/<details class="demand-sources">/);assert.match(html,/资料核对日期：2026-11-25/);
   assert.match(html,/rel="noopener noreferrer"/);assert.doesNotMatch(html,/javascript:|已选定型号/);
+});
+
+test('actual 48b9 shows scoped restrictions and named reward uncertainty on the result page', async () => {
+  const t=structuredClone(require('./fixtures/offer-rules-48b9.json')),h=await harness();h.attach(t);h.render(true);
+  const html=h.html();
+  assert.match(html,/<p class="offer-rule-text">此处店铺优惠不可叠加；适用范围以该区域原文为准。<\/p>/);
+  assert.match(html,/页面提到淘金币，具体数量和使用方式尚未核实/);
+  assert.match(html,/尚未读到天猫积分明细；未读到不等于没有/);
+  for(const frame of t.context.guided.offer_evidence)assert.ok(html.includes('src="'+frame.url+'"'));
+  assert.doesNotMatch(html,/reward_details_unconfirmed|not_visible_in_saved_image|已到账/);
+  h.quoteDetail(0);assert.match(h.elements.get('sheet').innerHTML,/此处店铺优惠不可叠加/);
 });

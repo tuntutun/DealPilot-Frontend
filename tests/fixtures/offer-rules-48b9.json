@@ -1,0 +1,534 @@
+{
+  "id": "48b9de8a-ed10-4bb1-be3c-14ef42f21e4d",
+  "status": "CANCELLED",
+  "phase": "CART",
+  "platform": "TAOBAO_FAMILY",
+  "side": "SOURCE",
+  "input": {
+    "text": "我想要最新的苹果手机",
+    "url": "",
+    "requirements": "",
+    "source_platform": "AUTO",
+    "quantity": 1,
+    "images": []
+  },
+  "context": {
+    "runtime": {
+      "side": "SOURCE"
+    },
+    "guided": {
+      "step": "cart_select",
+      "platform": "TAOBAO_FAMILY",
+      "purchase": {
+        "version": 1,
+        "baseline": {
+          "id": "current_selection",
+          "label": "你勾选的待结算商品合计",
+          "status": "pending",
+          "amount_minor": null,
+          "price_basis": "user_selected_cart_total",
+          "evidence_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+          "observed_at": "2026-11-25T05:37:20.218+00:00",
+          "product": null,
+          "configuration": null,
+          "quantity": null,
+          "shop": null,
+          "checkout_label": null,
+          "checkout_condition": null,
+          "extra_spend_minor": 0,
+          "savings_minor": null,
+          "selected_count": null,
+          "items": [],
+          "item_details_complete": false,
+          "observing": true
+        },
+        "offer_ledger": [
+          {
+            "label": "商品优惠券",
+            "type": "SHOP_COUPON",
+            "kind": "SHOP_COUPON",
+            "amount_minor": 50000,
+            "threshold_minor": 800000,
+            "percent_off": null,
+            "scope": "SHOP",
+            "state": "UNKNOWN",
+            "stacking": "EXCLUSIVE",
+            "condition": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+            "applied": "CONDITIONAL",
+            "source_text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+            "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+            "evidence_bounds": [
+              70,
+              1705,
+              1211,
+              1938
+            ],
+            "source_fragments": [
+              "店铺优惠 以下优惠不可叠加使用",
+              "已享优惠",
+              "¥500",
+              "商品优惠券(限领3张)",
+              "领取",
+              "满8000可用 有效期至2026.12.02 23:59"
+            ],
+            "coordinate_space": "pixels",
+            "text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+            "available": true,
+            "evidence_binding": "model_region",
+            "application": "conditional",
+            "checks": [],
+            "verification": "image_verified",
+            "evidence_refs": [
+              "53db163c8a4d49e9af80be0f4da73205"
+            ],
+            "applied_in": "detail_display",
+            "observed_at": "2026-11-25T05:36:16.123337+00:00",
+            "fact_id": "681c51f7782e851d704f",
+            "platform": "TAOBAO_FAMILY",
+            "product": "【24期免息分期】全新未拆封Apple/苹果 iPhone 18Pro/promax 手机",
+            "shop": null,
+            "benefit_type": "cash_discount",
+            "claim_status": "unknown",
+            "application_basis": "unconfirmed",
+            "eligibility": "unconfirmed",
+            "source_variants": [
+              {
+                "text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+                "source_text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+                "condition": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+                "verification": "image_verified",
+                "state": "UNKNOWN",
+                "application": "conditional",
+                "application_basis": "unconfirmed",
+                "applied_in": "detail_display",
+                "observed_at": "2026-11-25T05:36:16.123337+00:00",
+                "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+                "evidence_bounds": [
+                  70,
+                  1705,
+                  1211,
+                  1938
+                ],
+                "coordinate_space": "pixels",
+                "evidence_refs": [
+                  "53db163c8a4d49e9af80be0f4da73205"
+                ]
+              }
+            ],
+            "evidence_regions": [
+              {
+                "ref": "53db163c8a4d49e9af80be0f4da73205",
+                "bounds": [
+                  70,
+                  1705,
+                  1211,
+                  1938
+                ],
+                "coordinate_space": "pixels"
+              }
+            ],
+            "display": {
+              "title": "商品优惠券",
+              "terms": [
+                " 以下优惠不可叠加使用",
+                "限领3张",
+                "满8000可用 有效期至2026.12.02 23:59"
+              ]
+            }
+          },
+          {
+            "label": "商品优惠券",
+            "type": "商品优惠券(限领3张)",
+            "kind": "SHOP_COUPON",
+            "amount_minor": 50000,
+            "threshold_minor": 800000,
+            "percent_off": null,
+            "scope": "ITEM",
+            "state": "CLAIMABLE",
+            "stacking": "EXCLUSIVE",
+            "condition": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+            "applied": "CONDITIONAL",
+            "source_text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+            "evidence_ref": "bb14af7633f64345ba152351ed212654",
+            "evidence_bounds": [
+              70,
+              2134,
+              1197,
+              2370
+            ],
+            "source_fragments": [
+              "店鋪优惠以下优惠不可叠加使用",
+              "商品优惠券(限领3张)",
+              "¥500",
+              "领取",
+              "有效期至2026.12.02 23:59",
+              "满8000可用"
+            ],
+            "coordinate_space": "pixels",
+            "text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+            "available": null,
+            "evidence_binding": "model_region",
+            "application": "conditional",
+            "checks": [],
+            "verification": "image_verified",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ],
+            "applied_in": "detail_display",
+            "observed_at": "2026-11-25T05:36:18.873916+00:00",
+            "fact_id": "e895406c3303a87162fc",
+            "platform": "TAOBAO_FAMILY",
+            "product": "【24期免息分期】全新未拆封Apple/苹果 iPhone 18Pro/promax 手机",
+            "shop": null,
+            "benefit_type": "cash_discount",
+            "claim_status": "claimable",
+            "application_basis": "unconfirmed",
+            "eligibility": "unconfirmed",
+            "source_variants": [
+              {
+                "text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+                "source_text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+                "condition": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+                "verification": "image_verified",
+                "state": "CLAIMABLE",
+                "application": "conditional",
+                "application_basis": "unconfirmed",
+                "applied_in": "detail_display",
+                "observed_at": "2026-11-25T05:36:18.873916+00:00",
+                "evidence_ref": "bb14af7633f64345ba152351ed212654",
+                "evidence_bounds": [
+                  70,
+                  2134,
+                  1197,
+                  2370
+                ],
+                "coordinate_space": "pixels",
+                "evidence_refs": [
+                  "bb14af7633f64345ba152351ed212654"
+                ]
+              }
+            ],
+            "evidence_regions": [
+              {
+                "ref": "bb14af7633f64345ba152351ed212654",
+                "bounds": [
+                  70,
+                  2134,
+                  1197,
+                  2370
+                ],
+                "coordinate_space": "pixels"
+              }
+            ],
+            "display": {
+              "title": "商品优惠券",
+              "terms": [
+                "店鋪优惠以下优惠不可叠加使用",
+                "限领3张",
+                "有效期至2026.12.02 23:59",
+                "满8000可用"
+              ]
+            }
+          }
+        ],
+        "cart_promotions": {
+          "status": "recorded",
+          "evidence_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+          "items": [
+            {
+              "text": "|家电數码券满618减250",
+              "kind": "THRESHOLD_COUPON",
+              "status": "listed",
+              "every": false,
+              "threshold_minor": 61800,
+              "threshold_items": null,
+              "reduction_minor": 25000,
+              "applied_minor": null,
+              "gap_minor": null,
+              "gap_items": null,
+              "gap_saving_minor": null,
+              "region": "list",
+              "verification": "image_only",
+              "evidence_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+              "evidence_bounds": [
+                490,
+                467,
+                875,
+                499
+              ],
+              "counted_in_baseline": false
+            }
+          ],
+          "discount_summary": [],
+          "discount_total_minor": null,
+          "basis": "cart_image",
+          "subtracted_from_baseline": false
+        },
+        "opportunities": [
+          {
+            "id": "681c51f7782e851d704f",
+            "label": "商品优惠券",
+            "status": "conditions_pending",
+            "amount_minor": null,
+            "savings_minor": null,
+            "condition": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+            "evidence_refs": [
+              "53db163c8a4d49e9af80be0f4da73205"
+            ],
+            "missing": [
+              "适用本次规格和账户的条件",
+              "是否已包含在当前合计",
+              "方案实际价格"
+            ],
+            "execution": "not_available"
+          },
+          {
+            "id": "e895406c3303a87162fc",
+            "label": "商品优惠券",
+            "status": "conditions_pending",
+            "amount_minor": null,
+            "savings_minor": null,
+            "condition": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ],
+            "missing": [
+              "适用本次规格和账户的条件",
+              "是否已包含在当前合计",
+              "方案实际价格"
+            ],
+            "execution": "not_available"
+          }
+        ],
+        "additional_opportunity_count": 0,
+        "benefits": [],
+        "missing_information": [
+          {
+            "field": "offer_evidence",
+            "reason": "reward_details_unconfirmed",
+            "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+            "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "53db163c8a4d49e9af80be0f4da73205",
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "needs_independent_confirmation",
+            "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+            "source_text": "¥849.95 立减优惠",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "53db163c8a4d49e9af80be0f4da73205",
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "not_visible_in_saved_image",
+            "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+            "source_text": "¥849.95 立减优惠\n无使用门槛 距到期仅剩3天\n已享优惠",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "53db163c8a4d49e9af80be0f4da73205"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "not_visible_in_saved_image",
+            "evidence_ref": "bb14af7633f64345ba152351ed212654",
+            "source_text": "店铺优惠 以下优惠不可叠加使用\n商品优惠券(限领3张)\n¥500\n领取\n有效期至2026.12.02 23:59\n满8000可用",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "needs_independent_confirmation",
+            "evidence_ref": "bb14af7633f64345ba152351ed212654",
+            "source_text": "满8000可用",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "needs_independent_confirmation",
+            "evidence_ref": "bb14af7633f64345ba152351ed212654",
+            "source_text": "满8000可用 有效期至2026.12.02 23:59",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "offer_evidence",
+            "reason": "needs_independent_confirmation",
+            "evidence_ref": "bb14af7633f64345ba152351ed212654",
+            "source_text": "商品优惠券(限领3张)",
+            "scope": "saved_offer_region",
+            "blocks_cart_quote": false,
+            "suggested_action": "reread_saved_region",
+            "severity": "supplemental",
+            "evidence_refs": [
+              "bb14af7633f64345ba152351ed212654"
+            ]
+          },
+          {
+            "field": "已勾选商品的件数",
+            "reason": "not_observed",
+            "evidence_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+            "scope": "current_cart",
+            "suggested_action": "reread_current_cart",
+            "blocks_cart_quote": true,
+            "severity": "blocking",
+            "evidence_refs": [
+              "e94c4de61c8f41d288099c5b2c09f9c6"
+            ]
+          },
+          {
+            "field": "待结算合计",
+            "reason": "not_observed",
+            "evidence_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+            "scope": "current_cart",
+            "suggested_action": "reread_current_cart",
+            "blocks_cart_quote": true,
+            "severity": "blocking",
+            "evidence_refs": [
+              "e94c4de61c8f41d288099c5b2c09f9c6"
+            ]
+          }
+        ],
+        "trial_status": "not_started"
+      },
+      "offers": [
+        {
+          "label": "商品优惠券",
+          "type": "SHOP_COUPON",
+          "kind": "SHOP_COUPON",
+          "amount_minor": 50000,
+          "threshold_minor": 800000,
+          "percent_off": null,
+          "scope": "SHOP",
+          "state": "UNKNOWN",
+          "stacking": "EXCLUSIVE",
+          "condition": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+          "applied": "CONDITIONAL",
+          "source_text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+          "evidence_ref": "53db163c8a4d49e9af80be0f4da73205",
+          "evidence_bounds": [
+            70,
+            1705,
+            1211,
+            1938
+          ],
+          "source_fragments": [
+            "店铺优惠 以下优惠不可叠加使用",
+            "已享优惠",
+            "¥500",
+            "商品优惠券(限领3张)",
+            "领取",
+            "满8000可用 有效期至2026.12.02 23:59"
+          ],
+          "coordinate_space": "pixels",
+          "text": "店铺优惠 以下优惠不可叠加使用；已享优惠；¥500；商品优惠券(限领3张)；领取；满8000可用 有效期至2026.12.02 23:59",
+          "available": true,
+          "evidence_binding": "model_region",
+          "application": "conditional",
+          "checks": [],
+          "verification": "image_verified",
+          "evidence_refs": [
+            "53db163c8a4d49e9af80be0f4da73205"
+          ],
+          "applied_in": "detail_display",
+          "observed_at": "2026-11-25T05:36:16.123337+00:00"
+        },
+        {
+          "label": "商品优惠券",
+          "type": "商品优惠券(限领3张)",
+          "kind": "SHOP_COUPON",
+          "amount_minor": 50000,
+          "threshold_minor": 800000,
+          "percent_off": null,
+          "scope": "ITEM",
+          "state": "CLAIMABLE",
+          "stacking": "EXCLUSIVE",
+          "condition": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+          "applied": "CONDITIONAL",
+          "source_text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+          "evidence_ref": "bb14af7633f64345ba152351ed212654",
+          "evidence_bounds": [
+            70,
+            2134,
+            1197,
+            2370
+          ],
+          "source_fragments": [
+            "店鋪优惠以下优惠不可叠加使用",
+            "商品优惠券(限领3张)",
+            "¥500",
+            "领取",
+            "有效期至2026.12.02 23:59",
+            "满8000可用"
+          ],
+          "coordinate_space": "pixels",
+          "text": "店鋪优惠以下优惠不可叠加使用；商品优惠券(限领3张)；¥500；领取；有效期至2026.12.02 23:59；满8000可用",
+          "available": null,
+          "evidence_binding": "model_region",
+          "application": "conditional",
+          "checks": [],
+          "verification": "image_verified",
+          "evidence_refs": [
+            "bb14af7633f64345ba152351ed212654"
+          ],
+          "applied_in": "detail_display",
+          "observed_at": "2026-11-25T05:36:18.873916+00:00"
+        }
+      ],
+      "offer_evidence": [
+        {
+          "ref": "53db163c8a4d49e9af80be0f4da73205",
+          "url": "/artifacts/48b9de8a-ed10-4bb1-be3c-14ef42f21e4d/screen-53db163c8a4d49e9af80be0f4da73205.png",
+          "route": "商品优惠明细",
+          "signature": "03bc19ec778c0919185abc89576d5301cd3576ff0ab8c8c5b93af8e55f6d0c96",
+          "scope": "detail",
+          "tab": null,
+          "tab_selection_verified": false
+        },
+        {
+          "ref": "bb14af7633f64345ba152351ed212654",
+          "url": "/artifacts/48b9de8a-ed10-4bb1-be3c-14ef42f21e4d/screen-bb14af7633f64345ba152351ed212654.png",
+          "route": "商品优惠明细",
+          "signature": "c368c02c74223a0f1557654aa037fb45c680218b77b8a09b4e85741473e41ff2",
+          "scope": "detail",
+          "tab": null,
+          "tab_selection_verified": false
+        }
+      ],
+      "cart_frame_ref": "e94c4de61c8f41d288099c5b2c09f9c6",
+      "quote_pending": true
+    }
+  }
+}

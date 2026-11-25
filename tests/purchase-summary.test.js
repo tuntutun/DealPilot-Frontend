@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {render, benefits, renderBenefits, offerRows, renderOffers} = require('../web/purchase-summary');
+const {render, benefits, renderBenefits, offerRows, renderOffers, offerRules, rewardReview, offerCapture} = require('../web/purchase-summary');
 test('verified baseline stays visible when reward details are missing', () => {
   const html=render({baseline:{label:'按当前选择购买',status:'verified',amount_minor:599900,evidence_ref:'cart',product:'手机'},
     benefits:[{text:'预计599积分'}],missing_information:[{field:'积分条件',blocks_cart_quote:false}]});
@@ -113,7 +113,8 @@ test('real coupon appears once despite ledger and opportunity and leaves raw ter
   assert.equal(rows.length,1);
   assert.equal(rows[0].group,'conditional');
   assert.equal((preview.match(/满100减20元店铺优惠券/g)||[]).length,1);
-  assert.doesNotMatch(preview,/不可叠加|not_visible|image_verified|25aca12f|已领取|已含在合计/);
+  assert.match(preview,/<p class="offer-rule-text">此处店铺优惠不可叠加；适用范围以该区域原文为准。<\/p>/);
+  assert.doesNotMatch(preview,/not_visible|image_verified|25aca12f|已领取|已含在合计/);
   assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
   assert.equal(detail.split(repeatFixture.offer_ledger[0].source_text).length-1,1);
   assert.equal((detail.match(/部分条款待核对/g)||[]).length,1);
@@ -142,7 +143,7 @@ test('new display terms stay short while distinct source variants and source ima
   const refs=[];
   const html=renderOffers({offer_ledger:[row]},{renderEvidence:(ref,label)=>{refs.push(ref);return '<span>'+label+'</span>';}});
   assert.match(html,/店铺券 &lt;20元&gt;/);assert.match(html,/&lt;script&gt;bad/);assert.doesNotMatch(html,/<script>/);
-  assert.deepEqual(refs,[row.evidence_ref,'third','second']);
+  assert.deepEqual([...new Set(refs)],[row.evidence_ref,'third','second']);
   assert.match(html,/<details class="offer-source">[\s\S]*另一页完整条款/);
 });
 
@@ -151,4 +152,82 @@ test('a coupon checkout entry is shown as a condition and never proof of payment
     checkout_label:'领券结算(1)',checkout_condition:'平台显示领券结算，领取条件以结算页面为准。'}});
   assert.match(html,/¥109.00/);assert.match(html,/平台显示领券结算，领取条件以结算页面为准/);
   assert.doesNotMatch(html,/已付款|已领取|领取成功/);
+});
+
+const rulesFixture=require('./fixtures/offer-rules-48b9.json').context.guided.purchase;
+test('actual 48b9 restriction is visible without opening a card and retains both observed sources', () => {
+  const rules=offerRules(rulesFixture),html=renderOffers(rulesFixture,{compact:true});
+  assert.equal(rules.length,1);
+  assert.match(html,/<p class="offer-rule-text">此处店铺优惠不可叠加；适用范围以该区域原文为准。<\/p>/);
+  assert.ok(html.indexOf('offer-rule-text')<html.indexOf('offer-group-conditional'));
+  assert.deepEqual(new Set(rules[0].raw.evidence_refs),new Set(['53db163c8a4d49e9af80be0f4da73205','bb14af7633f64345ba152351ed212654']));
+  assert.doesNotMatch(html,/所有优惠不可叠加|全部优惠不可叠加/);
+});
+
+test('actual generic coin caption remains a named uncertainty, never a reward or a negative assertion', () => {
+  const review=rewardReview(rulesFixture),html=renderOffers(rulesFixture,{compact:true});
+  assert.equal(benefits(rulesFixture).length,0);assert.equal(review.rows.length,1);
+  assert.deepEqual(review.rows[0].topics,['淘金币']);assert.deepEqual(review.missing,['天猫积分']);
+  assert.match(html,/页面提到淘金币，具体数量和使用方式尚未核实/);
+  assert.match(html,/尚未读到天猫积分明细；未读到不等于没有/);
+  assert.match(html,/当前券后价己计入您的消费券、红包、购物券、淘金币等权益展/);
+  assert.doesNotMatch(html,/没有天猫积分|已到账|1299|1,299|已抵扣.{0,5}淘金币/);
+});
+
+test('standalone observed rules do not enter offers, rewards, or change a verified cash total', () => {
+  const ref='a'.repeat(32),p={platform:'TAOBAO_FAMILY',baseline:{status:'verified',amount_minor:47000,evidence_ref:'cart'},offer_rules:[
+    {id:'rule',kind:'non_stackable',scope_label:'店铺优惠',source_text:'以下优惠不可叠加使用',verification:'image_observed',evidence_refs:[ref]},
+    {id:'caption',kind:'included_benefits',source_text:'当前券后价已计入您的消费券、红包、淘金币等权益',verification:'image_observed',evidence_refs:[ref]},
+    {id:'estimate',kind:'price_estimate',source_text:'以上优惠为系统根据可享活动优惠的预估值',verification:'image_observed',evidence_refs:[ref]}]};
+  assert.equal(offerRows(p).length,0);assert.equal(benefits(p).length,0);
+  const html=render(p);assert.match(html,/¥470.00/);assert.match(html,/预估值/);
+  assert.match(html,/不能据此确认每项权益的数量或抵扣额/);assert.doesNotMatch(html,/已到账|满足条件后获得/);
+});
+
+test('coin redemption has outgoing semantics and branded Tmall points stay earned and conditional', () => {
+  const coins={fact_id:'redemption',label:'淘金币抵扣',source_text:'使用500淘金币可抵扣，具体以订单为准',benefit_type:'coin_redemption',verification:'image_verified',evidence_refs:['source'],
+    reward:{direction:'redemption',quantity:500,unit:'淘金币',quantity_basis:'stated',status:'credited',redemption_text:'具体以订单为准'}};
+  const html=renderBenefits({benefits:[coins]});assert.match(html,/使用 500 淘金币/);assert.match(html,/抵扣条件待核实/);
+  assert.doesNotMatch(html,/已到账|满足条件后获得|¥/);assert.match(html,/不重复扣减/);
+  coins.reward.quantity_basis='up_to';assert.match(renderBenefits({benefits:[coins]}),/最多使用 500 淘金币/);
+  const earned={...coins,fact_id:'points',label:'天猫积分',benefit_type:'points',verification:'image_observed',source_text:'天猫积分购买预计可得1299积分',
+    reward:{direction:'earned',program:'天猫积分',quantity:1299,unit:'积分',quantity_basis:'estimated',status:'conditional'}};
+  assert.match(renderBenefits({benefits:[earned]}),/预计 1,299 天猫积分/);
+  assert.match(renderBenefits({benefits:[earned]}),/满足条件后获得/);
+  assert.deepEqual(rewardReview({platform:'TAOBAO_FAMILY',benefits:[earned]}).missing,['淘金币']);
+});
+
+test('a display summary cannot hide a restriction preserved in verified source text', () => {
+  const p=structuredClone(rulesFixture);p.offer_ledger.forEach(row=>{row.display.terms=['满8000可用'];});
+  assert.match(renderOffers(p,{compact:true}),/此处店铺优惠不可叠加/);
+  p.offer_ledger.forEach(row=>{row.verification='unconfirmed';});
+  assert.equal(offerRules(p).length,0,'unverified old text must not be promoted to an observed rule');
+});
+
+test('same section label cannot merge restrictions with different applicability or wording', () => {
+  const rule={kind:'non_stackable',scope:'section',scope_label:'店铺优惠',verification:'image_observed',evidence_refs:['source']};
+  const p={offer_rules:[{...rule,source_text:'以下商品券不可叠加使用',applies_to_text:'商品券'},
+    {...rule,source_text:'以下会员券不可叠加使用',applies_to_text:'会员券'}]};
+  assert.equal(offerRules(p).length,2);
+  const html=renderOffers(p,{compact:true});assert.match(html,/<p class="offer-rule-context">限定对象：商品券<\/p>/);assert.match(html,/<p class="offer-rule-context">限定对象：会员券<\/p>/);
+});
+
+test('old JD complete text cannot establish that every offer tab was captured', () => {
+  const p={platform:'JD',offer_coverage:'complete',offer_coverage_note:'已浏览全部页签'};
+  assert.equal(offerCapture(p).complete,false);assert.equal(offerCapture(p).tabs.filter(tab=>tab.saved).length,0);
+  const html=renderOffers(p,{compact:true});
+  for(const name of ['已享受优惠','可再享优惠','开通立享'])assert.match(html,new RegExp(name+'<\\/span><strong class="">未核实'));
+  assert.match(html,/未保留逐页签核验记录/);assert.doesNotMatch(html,/已保存|已全部读到/);
+});
+
+test('JD tab capture distinguishes saved images, unfinished browsing and missing evidence', () => {
+  const p={platform:'JD',offer_capture:{platform:'JD',status:'complete',tabs:[
+    {name:'已享受优惠',status:'saved',completed:true,evidence_refs:[]},
+    {name:'可再享优惠',status:'saved',completed:false,evidence_refs:['page-a']},
+    {name:'开通立享',status:'saved',completed:true,evidence_refs:['page-b']}]}};
+  const state=offerCapture(p),refs=[];assert.equal(state.complete,false);
+  assert.deepEqual(state.tabs.map(t=>t.saved),[false,true,true]);
+  const html=renderOffers(p,{compact:true,renderEvidence:(ref,label)=>{refs.push(ref);return '<span>'+label+'</span>';}});
+  assert.match(html,/已享受优惠<\/span><strong class="">未核实/);assert.match(html,/内容未读完/);
+  assert.deepEqual(refs,['page-a','page-b']);assert.doesNotMatch(html,/已到账|已含在合计/);
 });
