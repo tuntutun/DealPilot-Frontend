@@ -4,17 +4,25 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.text.InputType
 import android.view.View
+import android.view.Gravity
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.window.OnBackInvokedDispatcher
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -22,6 +30,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -32,36 +41,45 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.net.URI
 
 class MainActivity : Activity() {
+    companion object {
+        const val EXTRA_TASK_ID = "com.dealpilot.mobile.TASK_ID"
+        fun taskIntent(context: Context, taskId: String?): Intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { NativeActionPolicy.taskId(taskId)?.let { putExtra(EXTRA_TASK_ID, it) } }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val controller get() = (application as MobileApplication).controller
     private lateinit var web: WebView
-    private lateinit var state: TextView
+    private lateinit var startup: LinearLayout
+    private lateinit var startupState: TextView
+    private lateinit var startupActions: LinearLayout
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var loadedUrl: String? = null
+    private var pageFailed = false
+    private var pendingTaskId: String? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFFF5F8F2.toInt()) }
+        pendingTaskId = NativeActionPolicy.taskId(intent?.getStringExtra(EXTRA_TASK_ID))
+        window.setDecorFitsSystemWindows(false)
+        window.statusBarColor = 0xFFF5F7F5.toInt()
+        window.navigationBarColor = 0xFFF5F7F5.toInt()
+        window.isNavigationBarContrastEnforced = false
+        window.insetsController?.setSystemBarsAppearance(
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        )
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFFF5F7F5.toInt()) }
         root.setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
+            val bars = insets.getInsets(WindowInsets.Type.systemBars())
+            val keyboard = insets.getInsets(WindowInsets.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            insets
         }
-        val title = TextView(this).apply { text = "DealPilot · 手机测试版"; textSize = 17f; setTextColor(0xFF195D4B.toInt()); setPadding(18, 14, 18, 4) }
-        root.addView(title)
-        state = TextView(this).apply { textSize = 11f; setPadding(18, 0, 18, 6) }
-        root.addView(state)
-        val buttons = LinearLayout(this)
-        fun button(label: String, action: () -> Unit) { buttons.addView(Button(this).apply { text = label; textSize = 12f; setOnClickListener { action() } }, LinearLayout.LayoutParams(0, 48.dp(), 1f)) }
-        button("模型设置") { settings() }
-        button("屏幕辅助") { AccessibilitySetup.show(this) }
-        button("检查运行") { checkRuntime() }
-        button("显示进度") {
-            if (PhoneAccessibilityService.instance == null) toast("请先开启屏幕辅助")
-            else { MobileService.send(this, "show_progress"); toast("已开启悬浮进度，切回购物应用即可查看") }
-        }
-        root.addView(buttons)
         web = WebView(this).apply {
+            setBackgroundColor(0xFFF5F7F5.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -69,20 +87,38 @@ class MainActivity : Activity() {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                    if (isWorkbenchUrl(url)) pageFailed = false
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) showStartupFailure()
+                }
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (request.isForMainFrame && response.statusCode >= 400) showStartupFailure()
+                }
                 override fun onPageFinished(view: WebView, url: String) {
-                    view.evaluateJavascript("""(() => {
-                        document.title = 'DealPilot 手机测试版';
-                        const caption = document.querySelector('.sidebar-bottom p');
-                        if (caption) caption.textContent = '豆包处理页面 · 千问联网搜索';
-                        const footer = document.querySelector('.main-footer span:last-child');
-                        if (footer) footer.textContent = '手机本地任务 · 可追溯记录';
-                    })()""", null)
+                    if (pageFailed || !isWorkbenchUrl(url)) return
+                    startup.visibility = View.GONE
+                    refreshState()
+                    openPendingTask()
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    if (uri.host == "127.0.0.1" && uri.scheme == "http" && uri.port == Uri.parse(controller.url ?: "").port) return false
-                    if (request.isForMainFrame && uri.scheme in setOf("https", "http")) {
+                    if (uri.scheme == "dealpilot") {
+                        // Native settings are available only to a deliberate tap in our
+                        // authenticated top-level page; a remote page/frame cannot call them.
+                        when (NativeActionPolicy.action(uri.toString(), view.url, controller.url, request.isForMainFrame, request.hasGesture())) {
+                            "settings" -> settings()
+                            "accessibility" -> AccessibilitySetup.show(this@MainActivity)
+                            "runtime" -> checkRuntime()
+                            "progress" -> showProgress()
+                        }
+                        return true
+                    }
+                    if (isWorkbenchUrl(uri.toString())) return false
+                    if (request.isForMainFrame && uri.scheme in setOf("https", "http") && uri.userInfo == null) {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                            .onFailure { toast("暂时无法打开链接") }
                     }
                     return true
                 }
@@ -99,7 +135,7 @@ class MainActivity : Activity() {
             }
             setDownloadListener { url, _, disposition, mime, _ ->
                 val uri = Uri.parse(url)
-                if (uri.host == "127.0.0.1" && uri.port == Uri.parse(controller.url ?: "").port) {
+                if (isWorkbenchUrl(url)) {
                     val name = android.webkit.URLUtil.guessFileName(url, disposition, mime).substringAfterLast('/')
                     val request = android.app.DownloadManager.Request(uri)
                         .addRequestHeader("Cookie", "dp_mobile_session=${controller.token}")
@@ -110,15 +146,81 @@ class MainActivity : Activity() {
                 }
             }
         }
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        startup = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(28.dp(), 24.dp(), 28.dp(), 24.dp())
+            setBackgroundColor(0xFFF5F7F5.toInt())
+        }
+        startup.addView(TextView(this).apply {
+            text = "DealPilot"; textSize = 28f; setTextColor(0xFF182B28.toInt())
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        })
+        startupState = TextView(this).apply {
+            text = "正在准备你的购物助手…"; textSize = 15f
+            setTextColor(0xFF647570.toInt()); gravity = Gravity.CENTER
+            setPadding(0, 18.dp(), 0, 24.dp())
+        }.also { startup.addView(it) }
+        startupActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fun recoveryButton(label: String, action: () -> Unit) = Button(this).apply {
+            text = label; textSize = 15f; isAllCaps = false
+            setTextColor(0xFF182B28.toInt())
+            background = GradientDrawable().apply { setColor(0xFFC1F1D5.toInt()); cornerRadius = 14.dp().toFloat() }
+            setOnClickListener { action() }
+        }
+        startupActions.addView(recoveryButton("重新连接") { loadWorkbench() }, LinearLayout.LayoutParams(-1, 52.dp()).apply { bottomMargin = 12.dp() })
+        startupActions.addView(recoveryButton("模型与联网设置") { settings() }, LinearLayout.LayoutParams(-1, 52.dp()))
+        startup.addView(startupActions, LinearLayout.LayoutParams(-1, -2))
+        root.addView(startup, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 43)
         MobileService.send(this)
         loadWorkbench()
     }
     private fun Int.dp() = (this * resources.displayMetrics.density).toInt()
+    private fun isWorkbenchUrl(value: String?): Boolean = NativeActionPolicy.isLocalUrl(value, controller.url)
+    private fun showStartupFailure() {
+        pageFailed = true; loadedUrl = null
+        startup.visibility = View.VISIBLE
+        startupActions.visibility = View.VISIBLE
+        startupState.text = "暂时无法连接购物助手。\n请重试，或检查模型与联网设置。"
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val taskId = NativeActionPolicy.taskId(intent.getStringExtra(EXTRA_TASK_ID)) ?: return
+        pendingTaskId = taskId
+        if (::web.isInitialized && !pageFailed && startup.visibility == View.GONE && isWorkbenchUrl(web.url) && Uri.parse(web.url).path.orEmpty() in setOf("", "/", "/index.html")) {
+            openPendingTask()
+        } else {
+            loadedUrl = null
+            loadWorkbench()
+        }
+    }
+    private fun openPendingTask() {
+        val taskId = pendingTaskId ?: return
+        if (!::web.isInitialized || pageFailed || startup.visibility != View.GONE || !isWorkbenchUrl(web.url)) return
+        val detail = JSONObject().put("taskId", taskId)
+        val route = JSONObject.quote("#live?task=${Uri.encode(taskId)}")
+        pendingTaskId = null
+        intent?.removeExtra(EXTRA_TASK_ID)
+        // The ID selects a local record only. Never load an Intent-provided URL.
+        web.evaluateJavascript("""(() => {
+            history.replaceState(null, '', $route);
+            window.dispatchEvent(new CustomEvent('dealpilot:open-task', {detail: $detail}));
+        })()""", null)
+    }
+    private fun showProgress() {
+        if (PhoneAccessibilityService.instance == null) toast("请先开启屏幕辅助")
+        else { MobileService.send(this, "show_progress"); toast("已恢复悬浮助手，切回购物 App 即可查看") }
+    }
     private fun loadWorkbench() { scope.launch {
+        startupState.text = "正在准备你的购物助手…"
+        startupActions.visibility = View.GONE
         try {
             val url = withContext(Dispatchers.IO) { controller.start() }
             CookieManager.getInstance().setAcceptCookie(true)
@@ -128,21 +230,26 @@ class MainActivity : Activity() {
             }
             refreshState()
         } catch (failure: Exception) {
-            state.text = controller.error ?: "工作台启动失败，可点击检查运行查看"
-            toast(failure.message?.take(160) ?: "工作台启动失败")
+            showStartupFailure()
+            toast(failure.message?.take(160) ?: "购物助手启动失败")
         }
     } }
     private fun refreshState() {
-        val info = controller.vault.publicInfo()
+        if (!::web.isInitialized || !isWorkbenchUrl(web.url)) return
         val accessibility = AccessibilitySetup.inspect(this)
-        val permissionState = when {
-            accessibility.optBoolean("connected") -> "已连接"
-            accessibility.optBoolean("enabled") -> "等待连接"
-            accessibility.optBoolean("registered") -> "未开启（已下载的应用中）"
-            else -> "系统未识别"
-        }
-        val search = controller.searchVault.publicInfo()
-        state.text = "${info.optString("model")} · ${if (info.optBoolean("configured")) "豆包已配置" else "豆包待配置"} · 千问搜索${if (search.optBoolean("configured")) "已配置" else "待配置"} · 屏幕辅助$permissionState"
+        val payload = JSONObject()
+            .put("modelConfigured", controller.vault.publicInfo().optBoolean("configured"))
+            .put("searchConfigured", controller.searchVault.publicInfo().optBoolean("configured"))
+            .put("accessibilityConnected", accessibility.optBoolean("connected"))
+            .put("accessibilityEnabled", accessibility.optBoolean("enabled"))
+            .put("version", BuildConfig.VERSION_NAME)
+        // Only explicit public fields cross into JavaScript; API keys stay native.
+        web.evaluateJavascript("""(() => {
+            document.title = 'DealPilot · 购物助手';
+            document.documentElement.dataset.nativeApp = 'true';
+            window.dealpilotNativeState = $payload;
+            window.dispatchEvent(new CustomEvent('dealpilot:native-state', {detail: window.dealpilotNativeState}));
+        })()""", null)
     }
     private fun settings() {
         val config = controller.vault.load()
@@ -233,7 +340,7 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
-        if (::state.isInitialized) refreshState()
+        refreshState()
         if (controller.bridge.owner == "AGENT") {
             // The phone workbench shares the shop's foreground. Returning to
             // it is a human takeover, unlike opening the PC workbench.
@@ -244,7 +351,39 @@ class MainActivity : Activity() {
             }
         }
     }
-    override fun onBackPressed() { if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed() }
+    @Deprecated("Use platform back dispatcher on Android 13 and later")
+    override fun onBackPressed() { handleBack() }
+    private fun handleBack() {
+        if (!::web.isInitialized || startup.visibility == View.VISIBLE) { finish(); return }
+        fun nativeBack() { if (web.canGoBack()) web.goBack() else finish() }
+        if (!isWorkbenchUrl(web.url)) { nativeBack(); return }
+        web.evaluateJavascript("""window.dispatchEvent(new Event('dealpilot:back', {cancelable: true}))""") { result ->
+            if (!isFinishing && !isDestroyed && result != "false") nativeBack()
+        }
+    }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     override fun onDestroy() { fileCallback?.onReceiveValue(null); scope.cancel(); web.destroy(); super.onDestroy() }
+}
+
+/** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */
+internal object NativeActionPolicy {
+    private val actions = setOf("settings", "accessibility", "runtime", "progress")
+    fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
+    private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
+    fun isLocalUrl(value: String?, origin: String?): Boolean {
+        val target = parse(value) ?: return false
+        val local = parse(origin) ?: return false
+        return local.scheme == "http" && local.host == "127.0.0.1" && local.port > 0
+            && local.rawUserInfo == null && target.rawUserInfo == null
+            && target.scheme == local.scheme && target.host == local.host && target.port == local.port
+    }
+    fun action(value: String, source: String?, origin: String?, mainFrame: Boolean, userGesture: Boolean): String? {
+        if (!mainFrame || !userGesture || !isLocalUrl(source, origin)) return null
+        val page = parse(source) ?: return null
+        if (page.rawPath !in setOf("", "/", "/index.html")) return null
+        val command = parse(value) ?: return null
+        if (command.scheme != "dealpilot" || command.rawUserInfo != null || command.port != -1
+            || command.rawQuery != null || command.rawFragment != null || command.rawPath !in setOf("", "/")) return null
+        return command.host?.takeIf { it in actions }
+    }
 }

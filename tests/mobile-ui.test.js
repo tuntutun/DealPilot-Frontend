@@ -1,0 +1,220 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const MobileModel = require('../web/mobile-model');
+const source = fs.readFileSync(path.join(__dirname, '../web/mobile-app.js'), 'utf8');
+const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return {promise, resolve, reject}; };
+const reply = (body, status = 200) => ({ok: status >= 200 && status < 300, status, json: async () => body});
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+// Execute the shipped controller with real presentation modules. The small DOM
+// boundary below only records markup/focus; layout is covered by browser QA.
+async function harness(handler) {
+  const elements = new Map(), requests = [], readers = [], documentEvents = new Map(), windowEvents = new Map();
+  let document;
+  class Element {
+    constructor(id, owner = null) { this.id = id; this.owner = owner; this.value = ''; this.open = false; this.isConnected = true; this.selectionStart = 0; this.selectionEnd = 0; this.scrollTop = 0; this.children = []; this.listeners = {}; }
+    set innerHTML(value) {
+      this.html = value;
+      for (const [key, el] of elements) if (el.owner === this) { el.isConnected = false; elements.delete(key); }
+      for (const m of value.matchAll(/\bid="([^"]+)"/g)) elements.set(m[1], new Element(m[1], this));
+      for (const m of value.matchAll(/<textarea[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/textarea>/g)) {
+        elements.get(m[1]).value = m[2].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      }
+      this.scroll = new Element('', this);
+    }
+    get innerHTML() { return this.html || ''; }
+    querySelector(query) { return query === '.scroll' ? this.scroll : null; }
+    querySelectorAll() { return []; }
+    contains(el) { return el?.owner === this && el.isConnected; }
+    scrollTo(x, y) { this.scrollTop = y; }
+    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+    focus() { document.activeElement = this; }
+    append(el) { this.children.push(el); }
+    remove() { this.isConnected = false; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+  }
+  for (const id of ['app', 'sheet', 'toast-region', 'image-file']) elements.set(id, new Element(id));
+  document = {hidden: false, activeElement: null, documentElement: {dataset: {}},
+    getElementById: id => elements.get(id) || null, createElement: () => new Element(''),
+    addEventListener: (name, fn) => documentEvents.set(name, fn)};
+  class Reader { readAsDataURL(file) { this.file = file; readers.push(this); } }
+  class Events { addEventListener() {} close() {} }
+  const location = {href: 'http://127.0.0.1:8787/', origin: 'http://127.0.0.1:8787', hash: ''};
+  const sandbox = {document, location, history: {replaceState: (a, b, hash) => { location.hash = hash; }},
+    URL, URLSearchParams, AbortController, FileReader: Reader, HTMLImageElement: Element, EventSource: Events,
+    setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {},
+    fetch: async (url, options) => {
+      const request = {url, ...options, body: options.body ? JSON.parse(options.body) : undefined}; requests.push(request);
+      return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
+    }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
+    PurchaseSummary: require('../web/purchase-summary'), addEventListener: (name, fn) => windowEvents.set(name, fn)};
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
+  const exposed = source.replace(/\}\)\(\);\s*$/, 'globalThis.testApp={state,refresh,selectTask,control,guided,legacy,createTask,render,actions,quoteDetail,quotesView,taskView,webChoices,invKey};})();');
+  assert.notEqual(exposed, source, 'controller test seam must match the IIFE boundary');
+  vm.runInContext(exposed, sandbox, {filename: 'mobile-app.js'});
+  await tick();
+  requests.length = 0;
+  return {...sandbox.testApp, elements, requests, readers, document, documentEvents, windowEvents,
+    posts: () => requests.filter(r => r.method === 'POST'), html: () => elements.get('app').innerHTML,
+    attach(t) { this.state.taskId = t.id; this.state.task = t; this.state.tasks = [t]; this.state.view = 'task'; this.state.renderKey = ''; }};
+}
+function demand(id = 'task-a', handoff = 'handoff-a') {
+  return {id, revision: 1, status: 'HUMAN_WAIT', phase: 'DEMAND', platform: 'JD', input: {text: '耳机', quantity: 1},
+    context: {runtime: {side: 'SOURCE'}, guided: {step: 'confirm_demand', platform: 'JD'}},
+    manual_request: {id: handoff, type: 'guided_demand', platform: 'JD', review: {product: '耳机', query: '耳机'},
+      buttons: [{id: 'confirm_search', label: '确认并搜索'}, {id: 'revise_demand', label: '修改需求'}]}};
+}
+
+test('creation dispatches the actual API payload once even under repeated submit', async () => {
+  const send = deferred(), created = {...demand(), status: 'RUNNING', manual_request: null};
+  const h = await harness(r => r.method === 'POST' ? send.promise : reply(r.url === '/api/tasks?archived=all' ? [] : created));
+  Object.assign(h.state.draft, {text: '  耳机  ', quantity: 2, requirements: '黑色', source_platform: 'JD'});
+  const first = h.createTask(), second = h.createTask(); await tick();
+  assert.equal(h.posts().length, 1);
+  assert.deepEqual(h.posts()[0].body, {text: '耳机', url: '', quantity: 2, requirements: '黑色', source_platform: 'JD', images: []});
+  assert.equal(h.posts()[0].credentials, 'same-origin');
+  assert.equal(h.posts()[0].redirect, 'error');
+  send.resolve(reply(created));await Promise.all([first, second]);
+  assert.equal(h.state.taskId, 'task-a');
+  assert.equal(h.state.view, 'task');
+});
+
+test('lost create response retains the draft and locks repeated creation until explicitly resolved', async () => {
+  const h = await harness(r => r.method === 'POST' ? Promise.reject(new TypeError('network')) : reply([]));
+  h.state.draft.text = '耳机';await h.createTask();await h.createTask();
+  assert.equal(h.posts().length, 1);
+  assert.equal(h.state.createUncertain, true);
+  assert.equal(h.state.draft.text, '耳机');
+  assert.match(h.html(), /等待确认提交结果/);
+});
+
+test('stale guided invitation is rejected before sending, current one uses exact handoff id', async () => {
+  const t = demand(), send = deferred();
+  const h = await harness(r => r.method === 'POST' ? send.promise : reply(r.url.includes('?') ? [t] : t));h.attach(t);
+  await h.guided('confirm_search', 'obsolete');assert.equal(h.posts().length, 0);
+  const first = h.guided('confirm_search', 'handoff-a'), second = h.guided('confirm_search', 'handoff-a');await tick();
+  assert.equal(h.posts().length, 1);
+  assert.deepEqual(h.posts()[0].body, {action: 'guided_step', choice: 'confirm_search', handoff_id: 'handoff-a'});
+  send.resolve(reply({...t, revision: 2, status: 'RUNNING', manual_request: null}));await Promise.all([first, second]);
+});
+
+test('page-sensitive native handoffs cannot be dispatched through the mobile task page', async () => {
+  const t = demand();t.phase = 'CART';t.context.guided.step = 'cart_select';
+  t.manual_request = {id: 'cart-now', type: 'guided_shop', buttons: [{id: 'confirm_cart', label: '读取购物车'}, {id: 'finish', label: '结束'}]};
+  const h = await harness();h.attach(t);
+  await h.guided('confirm_cart', 'cart-now');assert.equal(h.posts().length, 0);
+  assert.match(h.taskView(), /dealpilot:\/\/progress/);
+  assert.equal(h.webChoices(t).some(b => b.id === 'confirm_cart'), false);
+});
+
+test('uncertain mutation stays locked if selected-task refresh fails despite successful task listing', async () => {
+  const t = demand();
+  const h = await harness(r => r.url.includes('?') ? reply([t]) : Promise.reject(new TypeError('selected task unreadable')));
+  h.attach(t);h.state.uncertain.set(t.id, {revision: 1});
+  await h.actions['resolve-control']();
+  assert.equal(h.state.uncertain.has(t.id), true);
+});
+
+test('a successful selected-task reread allows explicit recovery from uncertain state', async () => {
+  const t = demand();
+  const h = await harness(r => reply(r.url.includes('?') ? [t] : t));h.attach(t);h.state.uncertain.set(t.id, {revision: 1});
+  await h.actions['resolve-control']();assert.equal(h.state.uncertain.has(t.id), false);
+});
+
+test('late task responses cannot replace a newly selected task', async () => {
+  const pending = deferred(), a = demand(), b = demand('task-b', 'handoff-b');
+  const h = await harness(r => r.url.endsWith('task-a') ? pending.promise : reply(r.url.includes('?') ? [a, b] : b));
+  const first = h.selectTask(a.id);await h.selectTask(b.id);pending.resolve(reply(a));await first;
+  assert.equal(h.state.taskId, b.id);assert.equal(h.state.task.id, b.id);
+});
+
+test('supplement read cannot submit an old request against a newly selected task', async () => {
+  const a = {id: 'task-a', revision: 1, status: 'HUMAN_WAIT', input: {text: '耳机'}, context: {}, manual_request: {type: 'clarify', id: 'legacy-a'}}, b = {...a, id: 'task-b', manual_request: {type: 'clarify', id: 'legacy-b'}};
+  const h = await harness(r => reply(r.url.includes('?') ? [a, b] : b));h.attach(a);
+  h.state.supplements.set(h.invKey(a), [{file: {name: 'evidence.png', size: 1, type: 'image/png'}}]);
+  const sending = h.legacy('continue');await tick();assert.equal(h.readers.length, 1);
+  h.attach(b);h.readers[0].result = 'data:image/png;base64,eA==';h.readers[0].onload();await sending;
+  assert.equal(h.posts().length, 0, 'old task payload must not be sent after selection changes');
+});
+
+test('poll rendering retains typed demand, focus and selection when task revisions update', async () => {
+  const h = await harness();h.state.view = 'home';h.state.draft.text = '正在输入新的型号';h.render(true);
+  const input = h.elements.get('demand');input.focus();input.setSelectionRange(2, 5);
+  h.state.tasks = [demand()];h.render();
+  const next = h.elements.get('demand');assert.notEqual(next, input);
+  assert.equal(h.document.activeElement, next);assert.equal(next.value, '正在输入新的型号');
+  assert.deepEqual([next.selectionStart, next.selectionEnd], [2, 5]);
+});
+
+test('native readiness event updates the real settings labels without leaking secret fields', async () => {
+  const h = await harness();h.state.view = 'me';
+  h.windowEvents.get('dealpilot:native-state')({detail: {accessibilityConnected: true, modelConfigured: true, searchConfigured: true, version: '0.5.54', apiKey: 'never-render-this'}});
+  assert.match(h.html(), /已连接/);assert.match(h.html(), /已配置/);assert.match(h.html(), /0.5.54/);
+  assert.doesNotMatch(h.html(), /never-render-this/);
+});
+
+test('basket amounts and pending promotions remain separate in summary and evidence detail', async () => {
+  const frame = 'a'.repeat(32), row = {platform: 'JD', cart_frame_ref: frame, cart: {quote_scope: 'user_selected_cart', basket_total_minor: 47000},
+    purchase: {baseline: {status: 'verified', amount_minor: 47000, evidence_ref: frame, price_basis: 'user_selected_cart_total', selected_count: 2, items: []},
+      cart_promotions: {discount_total_minor: 3000, items: [{text: '满300减30', status: 'threshold_met', threshold_minor: 30000, reduction_minor: 3000, applied_minor: 3000}]},
+      opportunities: [{label: '会员券', amount_minor: 5000, condition: '资格待核', missing: ['会员资格']}]}};
+  const t = {id: 'task-a', revision: 1, status: 'COMPLETED', context: {guided: {step: 'result'}, platform_reports: {source: row}}, result: {result_kind: 'GUIDED_SHOPPING'}};
+  const h = await harness();h.attach(t);h.render(true);h.quoteDetail(0);
+  assert.match(h.html(), /已核实勾选合计/);assert.match(h.html(), /470\.00/);
+  const detail = h.elements.get('sheet').innerHTML;
+  assert.match(detail, /共优惠 ¥30.00，已包含/);assert.match(detail, /条件待核实/);
+  assert.doesNotMatch(detail, /¥440\.00|¥420\.00/);
+});
+
+test('untrusted task content is escaped and remote artifact URLs cannot become evidence images', async () => {
+  const attack = '<img src=x onerror=alert(1)>', t = demand();
+  t.input.text = attack;t.manual_request.review.product = attack;t.manual_request.review.query = attack;
+  const h = await harness();h.attach(t);h.render(true);
+  assert.doesNotMatch(h.html(), /<img src=x/);assert.match(h.html(), /&lt;img/);
+  t.context.guided.offer_evidence = [{ref: 'a'.repeat(32), route: attack, url: 'https://evil.example/artifacts/private.png'},
+    {ref: 'b'.repeat(32), route: '优惠原图', url: '/artifacts/task-a/screen-' + 'b'.repeat(32) + '.png'}];
+  h.actions['current-evidence']();const sheet = h.elements.get('sheet').innerHTML;
+  assert.doesNotMatch(sheet, /evil\.example|<img src=x/);assert.match(sheet, /src="\/artifacts\/task-a/);
+});
+
+test('same-task invitation replacement while reading a supplement rejects the old handoff', async () => {
+  const t = {id: 'task-a', revision: 1, status: 'HUMAN_WAIT', input: {text: '耳机'}, context: {}, manual_request: {type: 'clarify', id: 'old-request'}};
+  const h = await harness(r => reply(r.url.includes('?') ? [t] : t));h.attach(t);
+  h.state.supplements.set(h.invKey(t), [{file: {name: 'evidence.png', size: 1, type: 'image/png'}}]);
+  const sending = h.legacy('continue');await tick();
+  h.attach({...t, revision: 2, manual_request: {type: 'clarify', id: 'new-request'}});
+  h.readers[0].result = 'data:image/png;base64,eA==';h.readers[0].onload();await sending;
+  assert.equal(h.posts().length, 0);
+});
+
+test('a local image read failure keeps the draft editable because no create request was sent', async () => {
+  const h = await harness();h.state.draft.text = '耳机';
+  h.state.uploads = [{file: {name: 'unreadable.png', size: 20, type: 'image/png'}, url: 'blob:local-preview'}];
+  const creating = h.createTask();await tick();h.readers[0].onerror();await creating;
+  assert.equal(h.posts().length, 0);
+  assert.equal(h.state.createPending, false);
+  assert.equal(h.state.createUncertain, false);
+  assert.equal(h.state.draft.text, '耳机');assert.equal(h.state.uploads.length, 1);
+});
+
+test('typed full URLs obey the backend size limit without leaving an uncertain submission', async () => {
+  const h = await harness();h.state.draft.text = 'https://example.com/product?value=' + 'x'.repeat(4096);
+  await h.createTask();assert.equal(h.posts().length, 0);
+  assert.equal(h.state.createUncertain, false);
+  assert.match(h.elements.get('toast-region').children.at(-1).textContent, /链接过长/);
+});
+
+test('Android back closes a sheet, then navigates task to records to home before yielding to the system', async () => {
+  const h = await harness();h.attach(demand());h.render(true);h.actions.link();
+  let consumed = 0;const back = () => h.windowEvents.get('dealpilot:back')({preventDefault() { consumed++; }});
+  assert.equal(h.elements.get('sheet').open, true);back();assert.equal(h.elements.get('sheet').open, false);assert.equal(h.state.view, 'task');
+  back();assert.equal(h.state.view, 'history');back();assert.equal(h.state.view, 'home');back();
+  assert.equal(consumed, 3);
+});
