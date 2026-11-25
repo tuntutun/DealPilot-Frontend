@@ -67,10 +67,6 @@ class MainActivity : Activity() {
         window.statusBarColor = 0xFFF5F7F5.toInt()
         window.navigationBarColor = 0xFFF5F7F5.toInt()
         window.isNavigationBarContrastEnforced = false
-        window.insetsController?.setSystemBarsAppearance(
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        )
         val root = FrameLayout(this).apply { setBackgroundColor(0xFFF5F7F5.toInt()) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
@@ -173,6 +169,17 @@ class MainActivity : Activity() {
         startup.addView(startupActions, LinearLayout.LayoutParams(-1, -2))
         root.addView(startup, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        // Some OEM PhoneWindow implementations dereference an uncreated DecorView
+        // in Window.getInsetsController(). Wait for attachment and use the View API.
+        root.post {
+            if (!isDestroyed && root.isAttachedToWindow) {
+                root.windowInsetsController?.setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+                root.requestApplyInsets()
+            }
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
         }
