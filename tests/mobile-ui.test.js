@@ -169,7 +169,7 @@ test('basket amounts and pending promotions remain separate in summary and evide
   const h = await harness();h.attach(t);h.render(true);h.quoteDetail(0);
   assert.match(h.html(), /已核实勾选合计/);assert.match(h.html(), /470\.00/);
   const detail = h.elements.get('sheet').innerHTML;
-  assert.match(detail, /共优惠 ¥30.00，已包含/);assert.match(detail, /条件待核实/);
+  assert.match(detail, /共优惠 ¥30.00，已包含/);assert.match(detail, /适用待核实/);
   assert.doesNotMatch(detail, /¥440\.00|¥420\.00/);
 });
 
@@ -186,7 +186,7 @@ test('recorded bean reward is visible on the result card and has readable condit
   assert.match(h.html(),/满足条件后获得/);assert.doesNotMatch(h.html(),/已到账|¥5\.39/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.match(detail,/有效期<\/dt><dd>尚未读到/);
-  assert.match(detail,/权益来源截图/);
+  assert.match(detail,/来源截图 1/);
   assert.match(detail,new RegExp('/artifacts/task-a/screen-'+ref+'\\.png'));
 });
 
@@ -197,7 +197,7 @@ test('old reports recover noncash reward text from raw offers without changing q
   const h=await harness();h.attach(t);h.render(true);h.quoteDetail(0);
   assert.match(h.html(),/最高返539京豆/);assert.match(h.html(),/等待核价/);
   const detail=h.elements.get('sheet').innerHTML;
-  assert.match(detail,/&lt;img src=x&gt;/);assert.doesNotMatch(detail,/<img src=x|screen-<img|¥53\.90|已到账/);
+  assert.doesNotMatch(detail,/&lt;img src=x&gt;/);assert.doesNotMatch(detail,/<img src=x|screen-<img|¥53\.90|已到账/);
 });
 
 test('untrusted task content is escaped and remote artifact URLs cannot become evidence images', async () => {
@@ -244,4 +244,40 @@ test('Android back closes a sheet, then navigates task to records to home before
   assert.equal(h.elements.get('sheet').open, true);back();assert.equal(h.elements.get('sheet').open, false);assert.equal(h.state.view, 'task');
   back();assert.equal(h.state.view, 'history');back();assert.equal(h.state.view, 'home');back();
   assert.equal(consumed, 3);
+});
+
+test('actual repeated coupon is one detail card with no second raw-offer section or technical gap list', async () => {
+  const t=structuredClone(require('./fixtures/offer-summary-3d4f.json'));
+  const h=await harness();h.attach(t);h.render(true);
+  assert.equal((h.html().match(/满100减20元店铺优惠券/g)||[]).length,1);
+  assert.doesNotMatch(h.html(),/不可叠加使用|not_visible_in_saved_image/);
+  h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
+  assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
+  assert.doesNotMatch(detail,/页面优惠说明|优惠原文片段|not_visible_in_saved_image|截图引用：/);
+  assert.match(detail,/来源截图 1/);assert.match(detail,/25aca12f5f34487196cb0b2f8a662c9c\.png/);
+});
+
+test('demand review keeps user intent, quantity and platform clear without blocking on optional unknowns', async () => {
+  const t=demand();t.input.quantity=2;
+  Object.assign(t.manual_request.review,{product:'适合通勤的耳机',query:'降噪耳机',requirements:[{key:'color',value:'黑色'},{key:'budget',value:'未知'}],
+    unknowns:['颜色选择','颜色选择','购物平台未知','预算未提供','型号待选择']});
+  const h=await harness();h.attach(t);h.render(true);const html=h.html();
+  assert.match(html,/购买意图<\/span><h2>适合通勤的耳机/);
+  assert.match(html,/京东<\/span><span>计划购买 2 件/);assert.match(html,/颜色：黑色/);
+  assert.match(html,/其他待选条件 <span>可稍后决定/);
+  assert.equal((html.match(/颜色选择/g)||[]).length,1);assert.doesNotMatch(html,/购物平台未知|预算：未知|待确认的条件/);
+  assert.match(html,/data-action="revise"/);assert.match(html,/data-guided="confirm_search"[^>]*>/);
+  assert.doesNotMatch(html,/data-guided="confirm_search"[^>]*disabled/);
+  assert.match(html,/未确定的规格不影响继续/);
+});
+
+test('current demand research sources are expandable and safe without inventing a selected model', async () => {
+  const t=demand();t.manual_request.review.product='最新的苹果手机';t.manual_request.review.query='iPhone 最新系列';
+  t.context.current_product_resolution={web_search:true,checked_as_of:'2026-11-25',sources:[
+    {title:'苹果官网 <来源>',url:'https://www.apple.com/cn/iphone/'},
+    {title:'bad',url:'javascript:alert(1)'},{title:'duplicate',url:'https://www.apple.com/cn/iphone/'}]};
+  const h=await harness();h.attach(t);h.render(true);const html=h.html();
+  assert.match(html,/最新的苹果手机<\/h2>/);assert.match(html,/已参考 1 个资料来源/);
+  assert.match(html,/<details class="demand-sources">/);assert.match(html,/资料核对日期：2026-11-25/);
+  assert.match(html,/rel="noopener noreferrer"/);assert.doesNotMatch(html,/javascript:|已选定型号/);
 });

@@ -1,19 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {render, benefits, renderBenefits} = require('../web/purchase-summary');
+const {render, benefits, renderBenefits, offerRows, renderOffers} = require('../web/purchase-summary');
 test('verified baseline stays visible when reward details are missing', () => {
   const html=render({baseline:{label:'按当前选择购买',status:'verified',amount_minor:599900,evidence_ref:'cart',product:'手机'},
     benefits:[{text:'预计599积分'}],missing_information:[{field:'积分条件',blocks_cart_quote:false}]});
   assert.match(html,/¥5999.00/);
   assert.match(html,/已核实购物车价/);
   assert.match(html,/不抵扣本次现金支出/);
-  assert.match(html,/不影响已核实/);
+  assert.match(html,/部分条款待核对/);
 });
 test('conditional opportunity cannot display or rank a claimed price', () => {
   const html=render({baseline:{status:'pending',amount_minor:599900},opportunities:[{label:'<img onerror=bad()>',
     amount_minor:549900,status:'verified',condition:'需符合补贴资格',missing:['当前账户资格']}]});
   assert.doesNotMatch(html,/¥5999|5499|<img/);
-  assert.match(html,/条件待核实/);
+  assert.match(html,/适用待核实/);
   assert.match(html,/&lt;img/);
 });
 
@@ -62,7 +62,8 @@ test('actual maximum 539 beans stays conditional and separate from the cash tota
   assert.match(html,/订单完成后返还，特殊渠道订单不参与/);
   assert.match(html,/有效期<\/dt><dd>尚未读到/);
   assert.match(html,/使用 \/ 抵扣规则<\/dt><dd>尚未读到/);
-  assert.match(html,/截图引用：dc2f1c94d8ce4acc92624007d78b557a/);
+  assert.doesNotMatch(html,/截图引用：|dc2f1c94d8ce4acc92624007d78b557a/);
+  assert.deepEqual(benefits({benefits:[benefit]})[0].evidenceRefs,['dc2f1c94d8ce4acc92624007d78b557a']);
   assert.match(html,/¥10788\.00/);
   assert.doesNotMatch(html,/已到账|¥53\.90|¥5\.39|10782\.61/);
   assert.equal(benefits({benefits:[benefit],offer_ledger:[benefit]}).length,1);
@@ -104,4 +105,50 @@ test('compact preview prioritizes points and keeps unknown quantities explicit i
   assert.ok(html.indexOf('最高返539京豆')<html.indexOf('白条24期'));
   assert.match(html,/另有 1 项权益/);
   assert.doesNotMatch(html,/¥|539 京豆/);
+});
+
+const repeatFixture = require('./fixtures/offer-summary-3d4f.json').context.guided.purchase;
+test('real coupon appears once despite ledger and opportunity and leaves raw terms folded', () => {
+  const rows=offerRows(repeatFixture),preview=renderOffers(repeatFixture,{compact:true}),detail=renderOffers(repeatFixture);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].group,'conditional');
+  assert.equal((preview.match(/满100减20元店铺优惠券/g)||[]).length,1);
+  assert.doesNotMatch(preview,/不可叠加|not_visible|image_verified|25aca12f|已领取|已含在合计/);
+  assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
+  assert.equal(detail.split(repeatFixture.offer_ledger[0].source_text).length-1,1);
+  assert.equal((detail.match(/部分条款待核对/g)||[]).length,1);
+  assert.doesNotMatch(detail,/offer_image_support|not_visible_in_saved_image|截图引用：/);
+});
+
+test('equal amounts and even equal labels do not collapse independently identified offers', () => {
+  const row=repeatFixture.offer_ledger[0];
+  assert.equal(offerRows({offer_ledger:[{...row,fact_id:'one'},{...row,fact_id:'two'}]}).length,2);
+});
+
+test('page application and an unverified claim cannot be presented as cart-applied', () => {
+  const row={...repeatFixture.offer_ledger[0],application:'applied',application_basis:'detail_display'};
+  let html=renderOffers({offer_ledger:[row]});
+  assert.match(html,/商品页已享/);assert.doesNotMatch(html,/已计入当前价|已含在合计中/);
+  row.application_basis='cart';row.verification='image_observed';
+  html=renderOffers({offer_ledger:[row]});
+  assert.match(html,/优惠待核实/);assert.doesNotMatch(html,/已计入当前价|已含在合计中/);
+  row.verification='image_verified';row.evidence_ref=null;row.evidence_refs=[];
+  assert.doesNotMatch(renderOffers({offer_ledger:[row]}),/已含在合计中/);
+});
+
+test('new display terms stay short while distinct source variants and source images are retained', () => {
+  const row={...repeatFixture.offer_ledger[0],display:{title:'店铺券 <20元>',terms:['满100可用','不可叠加使用']},
+    source_variants:[{text:'另一页完整条款 <script>bad</script>',evidence_refs:['second']}],evidence_regions:[{ref:'third',bounds:[0,0,20,20]}]};
+  const refs=[];
+  const html=renderOffers({offer_ledger:[row]},{renderEvidence:(ref,label)=>{refs.push(ref);return '<span>'+label+'</span>';}});
+  assert.match(html,/店铺券 &lt;20元&gt;/);assert.match(html,/&lt;script&gt;bad/);assert.doesNotMatch(html,/<script>/);
+  assert.deepEqual(refs,[row.evidence_ref,'third','second']);
+  assert.match(html,/<details class="offer-source">[\s\S]*另一页完整条款/);
+});
+
+test('a coupon checkout entry is shown as a condition and never proof of payment or receipt', () => {
+  const html=render({baseline:{status:'verified',amount_minor:10900,evidence_ref:'cart',price_basis:'user_selected_cart_total',
+    checkout_label:'领券结算(1)',checkout_condition:'平台显示领券结算，领取条件以结算页面为准。'}});
+  assert.match(html,/¥109.00/);assert.match(html,/平台显示领券结算，领取条件以结算页面为准/);
+  assert.doesNotMatch(html,/已付款|已领取|领取成功/);
 });
