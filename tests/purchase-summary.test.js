@@ -405,3 +405,11 @@ test('JD tab capture distinguishes saved images, unfinished browsing and missing
   assert.match(html,/已享受优惠<\/span><strong class="">未核实/);assert.match(html,/内容未读完/);
   assert.deepEqual(refs,['page-a','page-b']);assert.doesNotMatch(html,/已到账|已含在合计/);
 });
+
+test('JD multiple screenshots are counted within their own tab without inflating the three-tab coverage', () => {
+  const labels=[],p={platform:'JD',offer_capture:{tabs:[{name:'可再享优惠',status:'saved',completed:false,evidence_refs:['first','first','second']}]}};
+  const html=renderOffers(p,{renderEvidence:(ref,label)=>{labels.push([ref,label]);return label;}});
+  assert.match(html,/已留存 1\/3 个页签的截图/);assert.match(html,/2 张截图/);assert.match(html,/内容未读完/);
+  assert.deepEqual(labels,[['first','可再享优惠 · 第1张截图'],['second','可再享优惠 · 第2张截图']]);
+  assert.equal(offerCapture(p).complete,false);
+});

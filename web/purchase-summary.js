@@ -314,7 +314,7 @@
     const capture=object(purchase?.offer_capture),platform=text(capture.platform)||text(purchase?.platform)||text(list(purchase?.offer_ledger)[0]?.platform);
     if(platform!=='JD')return null;
     const tabs=['已享受优惠','可再享优惠','开通立享'].map(name=>{
-      const row=list(capture.tabs).find(tab=>tab?.name===name)||{},refs=list(row.evidence_refs).map(text).filter(Boolean);
+      const row=list(capture.tabs).find(tab=>tab?.name===name)||{},refs=[...new Set(list(row.evidence_refs).map(text).filter(Boolean))];
       const saved=row.status==='saved'&&refs.length>0;
       return {name,saved,completed:saved&&row.completed===true,refs:saved?refs:[]};
     });
@@ -322,8 +322,8 @@
   }
   function renderCapture(purchase,options={}){
     const capture=offerCapture(purchase);if(!capture)return '';
-    const images=typeof options.renderEvidence==='function'?capture.tabs.flatMap(tab=>tab.refs.map(ref=>options.renderEvidence(ref,tab.name+'截图'))).join(''):'';
-    return `<section class="offer-capture" aria-label="京东优惠页签采集"><h4>京东优惠页签采集</h4><div class="capture-tabs">${capture.tabs.map(tab=>`<div><span>${tab.name}</span><strong class="${tab.saved?'capture-saved':''}">${tab.saved?'已保存':'未核实'}</strong>${tab.saved&&!tab.completed?'<small>内容未读完</small>':''}</div>`).join('')}</div>${!capture.complete?`<p>${escape(capture.reason||'仍有页签未核实完整，不能据此认定优惠已全部读到。')}</p>`:'<p>以上仅表示页签采集状态；是否享用优惠仍以具体条款和平台合计为准。</p>'}${images?`<details class="capture-sources"><summary>查看页签截图</summary>${images}</details>`:''}</section>`;
+    const images=typeof options.renderEvidence==='function'?capture.tabs.flatMap(tab=>tab.refs.map((ref,index)=>options.renderEvidence(ref,tab.name+' · 第'+(index+1)+'张截图'))).join(''):'';
+    return `<section class="offer-capture" aria-label="京东优惠页签采集"><h4>京东商品优惠</h4><p>已留存 ${capture.tabs.filter(tab=>tab.saved).length}/3 个页签的截图。购物车金额明细单独记录。</p><div class="capture-tabs">${capture.tabs.map(tab=>`<div><span>${tab.name}</span><strong class="${tab.saved?'capture-saved':''}">${tab.saved?'已保存':'未核实'}</strong>${tab.saved?'<small>'+tab.refs.length+' 张截图</small>':''}${tab.saved&&!tab.completed?'<small>内容未读完</small>':''}</div>`).join('')}</div>${!capture.complete?`<p>${escape(capture.reason||'仍有页签未核实完整，不能据此认定优惠已全部读到。')}</p>`:'<p>以上仅表示页签采集状态；是否享用优惠仍以具体条款和平台合计为准。</p>'}${images?`<details class="capture-sources"><summary>查看页签截图</summary>${images}</details>`:''}</section>`;
   }
   function renderOffers(purchase, options = {}) {
     const compact=options.compact===true, rows=offerRows(purchase);

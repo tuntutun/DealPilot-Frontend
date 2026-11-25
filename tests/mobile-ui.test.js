@@ -105,6 +105,21 @@ test('a list-card amount with unknown origin never borrows the active task platf
   assert.doesNotMatch(h.html(),/京东 · 待结算合计/);
 });
 
+test('JD cart breakdown cannot appear to supply three missing product offer tabs', async () => {
+  const ref='76d6c32a99fe417d912740b074d4ee67',cartRef='7693fe3c4f804188a39808cdb81753eb';
+  const t={id:'a2b9d7b9-5c16-4c81-8b82-21ee787d2fda',status:'COMPLETED',phase:'DONE',platform:'JD',input:{text:'口红'},
+    context:{guided:{step:'result'},platform_reports:{target:{platform:'JD',cart_frame_ref:cartRef,cart_offer_scope:'cart:'+cartRef,
+      cart:{quote_scope:'user_selected_cart',basket_total_minor:23900},
+      offer_evidence:[{ref,url:'/artifacts/a2b9d7b9-5c16-4c81-8b82-21ee787d2fda/screen-'+ref+'.png',route:'购物车 / 明细',scope:'cart:earlier',tab:null,tab_selection_verified:false}],
+      purchase:{platform:'JD',baseline:{status:'verified',amount_minor:23900,evidence_ref:cartRef,price_basis:'user_selected_cart_total'},
+        offer_capture:{platform:'JD',status:'unverified',reason:'未保留逐页签核验记录',tabs:[]},missing_information:[]}}}}};
+  const h=await harness();h.attach(t);h.quoteDetail(0);const html=h.elements.get('sheet').innerHTML;
+  assert.match(html,/已留存 0\/3 个页签的截图/);assert.match(html,/购物车优惠明细截图（上次核价）/);
+  for(const name of ['已享受优惠','可再享优惠','开通立享'])assert.match(html,new RegExp(name+'<\\/span><strong class="">未核实'));
+  assert.equal((html.match(new RegExp('src="[^"]*'+ref+'\\.png"','g'))||[]).length,1);
+  assert.doesNotMatch(html,/已享受优惠 · 第1张截图|可再享优惠 · 第1张截图|开通立享 · 第1张截图/);
+});
+
 test('creation dispatches the actual API payload once even under repeated submit', async () => {
   const send = deferred(), created = {...demand(), status: 'RUNNING', manual_request: null};
   const h = await harness(r => r.method === 'POST' ? send.promise : reply(r.url === '/api/tasks?archived=all' ? [] : created));
