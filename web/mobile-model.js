@@ -38,9 +38,14 @@
       (list(input.images).length ? `${input.images.length} 张商品图片` : '未命名比价');
   }
 
+  function comparisonFinished(value) {
+    const task=object(value),context=object(task.context),reports=object(context.platform_reports);
+    return task.status==='COMPLETED' && !!context.guided && !!text(reports.source?.platform) && !!text(reports.target?.platform);
+  }
+
   function invitation(value) {
     const task = object(value), context = object(task.context), guide = object(context.guided);
-    if (task.archived_at || task.status === 'PAUSED') return null;
+    if (task.archived_at || task.status === 'PAUSED' || comparisonFinished(task)) return null;
     if (has(context, 'guided') && context.guided) {
       const closed = task.status === 'COMPLETED';
       const request = closed ? guide.result_actions : waiting.has(task.status) ? task.manual_request : null;
@@ -113,7 +118,7 @@
       priceBasis: text(base.price_basis), basket, product: basket ? '' : text(base.product),
       configuration: basket ? '' : attributes(base.configuration), quantity: basket ? null : quantity(base.quantity),
       selectedCount: quantity(base.selected_count), shop: basket ? '' : text(base.shop), evidenceRef,
-      observedAt: text(base.observed_at), observing: base.observing === true && source.cart_observing !== false,
+      observedAt: text(base.observed_at), observing: base.observing === true && source.cart_observing !== false && !comparisonFinished(task),
       items: list(base.items).map(item => ({title: text(item?.title), spec: attributes(item?.spec), quantity: quantity(item?.quantity), shop: text(item?.shop)})),
       itemDetailsComplete: base.item_details_complete === true,
       opportunities: list(purchase.opportunities).map(item => ({
@@ -123,7 +128,8 @@
       })),
       benefits: list(purchase.benefits).map(item => ({text: text(item?.text) || text(item?.source_text), type: text(item?.benefit_type)})),
       missing: gaps, promotions: normalizePromotions(purchase.cart_promotions), verificationReason: reason,
-      source, purchase: {...purchase, baseline: {...base, status: verified ? 'verified' : 'pending', amount_minor: verified ? base.amount_minor : null}},
+      source, purchase: {...purchase, baseline: {...base, status: verified ? 'verified' : 'pending', amount_minor: verified ? base.amount_minor : null,
+        observing: base.observing === true && source.cart_observing !== false && !comparisonFinished(task)}},
     };
   }
 
@@ -216,5 +222,5 @@
       verifiedCount: quotes.filter(q => q.verified).length, platform: platformLabel(task?.platform || task?.context?.guided?.platform)};
   }
 
-  return {title, statusLabel, stage, invitation, purchase, comparison, summarize, platformLabel, attributes};
+  return {title, statusLabel, stage, invitation, purchase, comparison, comparisonFinished, summarize, platformLabel, attributes};
 });

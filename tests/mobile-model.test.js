@@ -30,6 +30,18 @@ function legacy() {
     result: {result_kind: 'CART_QUOTES', source: clone(quote), price_status: {source: 'VERIFIED'}}};
 }
 
+test('completed comparisons hide old cart invitations and observing labels without changing saved prices', () => {
+  const t=task({source:report('TAOBAO_FAMILY',38000,true),target:report('JD',23900,true)});
+  t.context.guided.result_actions={id:'old-watch',buttons:[{id:'refresh',label:'更新价格'},{id:'stop_observing',label:'停止观测'}]};
+  for(const r of Object.values(t.context.platform_reports)){r.cart_observing=true;r.purchase.baseline.observing=true;}
+  t.result.platform_reports=clone(t.context.platform_reports);const original=JSON.stringify(t);
+  assert.equal(M.comparisonFinished(t),true);assert.equal(M.invitation(t),null);
+  const quotes=M.purchase(t);assert.deepEqual(quotes.map(q=>q.amountMinor),[38000,23900]);
+  assert.ok(quotes.every(q=>!q.observing&&!q.purchase.baseline.observing));assert.equal(JSON.stringify(t),original);
+  delete t.context.platform_reports.target;delete t.result.platform_reports.target;
+  assert.equal(M.comparisonFinished(t),false);assert.equal(M.invitation(t).id,'old-watch');
+});
+
 test('projects actual guided purchase fields and leaves input untouched', () => {
   const t = task(), before = clone(t), rows = M.purchase(t);
   assert.equal(rows.length, 1);

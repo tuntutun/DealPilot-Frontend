@@ -120,6 +120,14 @@ test('JD cart breakdown cannot appear to supply three missing product offer tabs
   assert.doesNotMatch(html,/已享受优惠 · 第1张截图|可再享优惠 · 第1张截图|开通立享 · 第1张截图/);
 });
 
+test('completed two-platform results no longer offer a stale shopping-app observation handoff', async () => {
+  const t=structuredClone(quoteSourceFixture),h=await harness();t.status='COMPLETED';t.context.guided.step='result';
+  t.context.guided.result_actions={id:'old-watch',buttons:[{id:'refresh',label:'更新价格'},{id:'stop_observing',label:'停止观测'}]};
+  h.attach(t);h.render(true);
+  assert.match(h.html(),/两个平台已结束，自动观察已停止/);
+  assert.doesNotMatch(h.html(),/管理购物车观测|dealpilot:\/\/progress|data-guided="refresh"|data-control="resume"/);
+});
+
 test('creation dispatches the actual API payload once even under repeated submit', async () => {
   const send = deferred(), created = {...demand(), status: 'RUNNING', manual_request: null};
   const h = await harness(r => r.method === 'POST' ? send.promise : reply(r.url === '/api/tasks?archived=all' ? [] : created));
