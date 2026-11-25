@@ -296,5 +296,10 @@ test('actual 48b9 shows scoped restrictions and named reward uncertainty on the 
   assert.match(html,/尚未读到天猫积分明细；未读到不等于没有/);
   for(const frame of t.context.guided.offer_evidence)assert.ok(html.includes('src="'+frame.url+'"'));
   assert.doesNotMatch(html,/reward_details_unconfirmed|not_visible_in_saved_image|已到账/);
-  h.quoteDetail(0);assert.match(h.elements.get('sheet').innerHTML,/此处店铺优惠不可叠加/);
+  assert.equal(t.context.guided.purchase.offer_ledger.length,2,'run the unchanged old report');
+  assert.equal((html.match(/class="offer-top"/g)||[]).length,1);
+  assert.match(html,/适用范围有分歧（商品 \/ 店铺），仍需核实/);
+  h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
+  assert.match(detail,/此处店铺优惠不可叠加/);assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
+  for(const frame of t.context.guided.offer_evidence)assert.ok(detail.includes('src="'+frame.url+'"'));
 });

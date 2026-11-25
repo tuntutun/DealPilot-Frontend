@@ -104,3 +104,4 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper)}body{fo
 .capture-tabs span{color:#6a796b;margin-bottom:5px}.capture-tabs strong{color:#977440}.capture-tabs strong.capture-saved{color:#3e7550}.capture-tabs small{color:#8a947f;font-size:10px;margin-top:3px}
 .offer-capture p{font-size:11px!important;color:#7c8778;line-height:1.8!important;margin:10px 0 0!important}
 .capture-sources>summary{font-size:11px;color:#5e7d63;cursor:pointer;min-height:35px;padding-top:10px}
+.offer-scope-note{font-size:11px!important;line-height:1.7!important;color:#8c744c!important;margin:7px 0 0!important}

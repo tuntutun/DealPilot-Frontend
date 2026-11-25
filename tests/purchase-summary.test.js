@@ -155,6 +155,49 @@ test('a coupon checkout entry is shown as a condition and never proof of payment
 });
 
 const rulesFixture=require('./fixtures/offer-rules-48b9.json').context.guided.purchase;
+test('unaltered old 48b9 presents the same full coupon once while preserving both scopes and sources', () => {
+  const before=JSON.stringify(rulesFixture),rows=offerRows(rulesFixture);
+  assert.equal(rulesFixture.offer_ledger.length,2,'fixture remains the original two-fact report');
+  assert.equal(rows.length,1);assert.equal(rows[0].group,'conditional');
+  assert.deepEqual(rows[0].raw.scope_variants,['ITEM','SHOP']);assert.equal(rows[0].raw.scope,'UNKNOWN');
+  assert.deepEqual(new Set(rows[0].raw.evidence_refs),new Set(rulesFixture.offer_ledger.map(row=>row.evidence_ref)));
+  assert.deepEqual(new Set(rows[0].raw.presentation_fact_ids),new Set(rulesFixture.offer_ledger.map(row=>row.fact_id)));
+  for(const old of rulesFixture.offer_ledger)assert.ok(rows[0].raw.source_variants.some(row=>row.source_text===old.source_text));
+  const preview=renderOffers(rulesFixture,{compact:true}),detail=renderOffers(rulesFixture);
+  assert.equal((preview.match(/class="offer-top"/g)||[]).length,1);
+  assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
+  assert.match(preview,/适用范围有分歧（商品 \/ 店铺），仍需核实/);
+  assert.doesNotMatch(preview,/已含在合计中|已领取/);
+  assert.equal(JSON.stringify(rulesFixture),before,'presentation must not mutate stored report data');
+});
+
+test('legacy compatibility refuses changes to any full qualification, identity or numeric boundary', () => {
+  const alterText=(row,from,to)=>{
+    for(const key of ['condition','source_text','text'])row[key]=row[key].replaceAll(from,to);
+    row.source_fragments=row.source_fragments.map(value=>value.replaceAll(from,to));
+    row.source_variants=[];
+  };
+  const changes=[
+    row=>alterText(row,'限领3张','限领1张'),row=>alterText(row,'2026.12.02','2026.12.03'),
+    row=>alterText(row,'23:59','23:58'),row=>alterText(row,'满8000可用','满8000可用，仅限会员'),
+    row=>alterText(row,'店鋪优惠','会员优惠'),row=>alterText(row,'商品优惠券','会员优惠券'),
+    row=>{row.condition+='；仅限新用户';},row=>{row.product='其他型号';},row=>{row.shop='另一家店';},
+    row=>{row.source_fragments=[];},row=>{row.verification='image_observed';},row=>{row.threshold_minor=900000;},
+    row=>{row.scope='PLATFORM';},row=>{row.source_variants[0].condition+='；仅限指定商品';},
+    row=>{row.condition+='；每人1.5份';},row=>{row.offer_id='another-coupon';}
+  ];
+  for(const change of changes){const p=structuredClone(rulesFixture);change(p.offer_ledger[1]);assert.equal(offerRows(p).length,2);}
+  const p=structuredClone(rulesFixture);p.offer_ledger[0].condition+='；每人1.5份';p.offer_ledger[1].condition+='；每人15份';
+  assert.equal(offerRows(p).length,2,'decimal punctuation must not disappear from the identity');
+});
+
+test('legacy coupon merging cannot promote conflicting application states', () => {
+  const p=structuredClone(rulesFixture);Object.assign(p.offer_ledger[1],{application:'applied',application_basis:'cart',applied_in:'cart'});
+  const rows=offerRows(p);assert.equal(rows.length,1);assert.equal(rows[0].group,'conditional');
+  assert.equal(rows[0].raw.application_basis,'unconfirmed');
+  assert.doesNotMatch(renderOffers(p,{compact:true}),/已含在合计中|已计入当前价/);
+});
+
 test('actual 48b9 restriction is visible without opening a card and retains both observed sources', () => {
   const rules=offerRules(rulesFixture),html=renderOffers(rulesFixture,{compact:true});
   assert.equal(rules.length,1);
