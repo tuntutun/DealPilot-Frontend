@@ -74,8 +74,11 @@
   function quoteDetail(index){
     const q=M.purchase(state.task)[index];if(!q)return;
     const safePurchase={...benefitPurchase(q),baseline:{...q.purchase?.baseline,...(!q.verified?{status:'unverified'}:{})}};
+    const shown=new Set(),summary=PurchaseSummary.render(safePurchase,{renderEvidence:(ref,label)=>{const url=refUrl(ref);if(url)shown.add(url);return picture(url,label)}});
+    const extraFrames=[...list(q.source?.offer_evidence),...list(safePurchase.missing_information).filter(g=>!g.blocks_cart_quote).flatMap(g=>list(g.evidence_refs).map(ref=>({ref})))];
+    const extra=extraFrames.map(frame=>{const url=artifact(frame.url)||refUrl(frame.ref);if(!url||shown.has(url))return '';shown.add(url);return picture(url,'优惠来源截图'+(frame.scope?.startsWith('cart:')&&frame.scope!==q.source?.cart_offer_scope?'（上次核价）':''))}).filter(Boolean).join('');
     const records={...q.source,offer_evidence:[],offer_coverage_note:'',offer_unknowns:[],cart_offer_note:'',offer_status:''};
-    sheet(`${q.platformLabel} · 购买依据`,`${PurchaseSummary.render(safePurchase,{renderEvidence:(ref,label)=>picture(refUrl(ref),label)})}<details class="record-evidence"><summary>购物车与交接记录</summary>${evidenceHtml(records)||'<p>当前没有可展示的截图。</p>'}<p class="small">金额对应当时的勾选范围，最终费用以平台结算页面为准。</p></details>`);
+    sheet(`${q.platformLabel} · 购买依据`,`${summary}${extra?`<details class="record-evidence"><summary>其他优惠截图</summary><p class="small">部分条款尚待核对，原图已保留。</p>${extra}</details>`:''}<details class="record-evidence"><summary>购物车与交接记录</summary>${evidenceHtml(records)||'<p>当前没有可展示的截图。</p>'}<p class="small">金额对应当时的勾选范围，最终费用以平台结算页面为准。</p></details>`);
   }
 
   const actions = {

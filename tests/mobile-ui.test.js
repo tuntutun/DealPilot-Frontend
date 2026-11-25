@@ -255,6 +255,10 @@ test('actual repeated coupon is one detail card with no second raw-offer section
   assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
   assert.doesNotMatch(detail,/页面优惠说明|优惠原文片段|not_visible_in_saved_image|截图引用：/);
   assert.match(detail,/来源截图 1/);assert.match(detail,/25aca12f5f34487196cb0b2f8a662c9c\.png/);
+  assert.match(detail,/<summary>其他优惠截图<\/summary>/);
+  for(const frame of t.context.guided.offer_evidence){
+    assert.equal(detail.split('src="'+frame.url+'"').length-1,1,'each real screenshot remains reachable once');
+  }
 });
 
 test('demand review keeps user intent, quantity and platform clear without blocking on optional unknowns', async () => {

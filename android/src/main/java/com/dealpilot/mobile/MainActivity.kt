@@ -246,7 +246,7 @@ class MainActivity : Activity() {
         val accessibility = AccessibilitySetup.inspect(this)
         val payload = JSONObject()
             .put("modelConfigured", controller.vault.publicInfo().optBoolean("configured"))
-            .put("searchConfigured", controller.searchVault.publicInfo().optBoolean("configured"))
+            .put("searchConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("accessibilityConnected", accessibility.optBoolean("connected"))
             .put("accessibilityEnabled", accessibility.optBoolean("enabled"))
             .put("version", BuildConfig.VERSION_NAME)
@@ -260,7 +260,6 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         val config = controller.vault.load()
-        val searchConfig = controller.searchVault.load()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 10, 36, 10) }
         fun heading(label: String) { content.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 20, 0, 12) }) }
         fun field(label: String, value: String, secret: Boolean = false): EditText {
@@ -269,21 +268,15 @@ class MainActivity : Activity() {
                 inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
             content.addView(edit); return edit
         }
-        heading("豆包 · 页面理解和结果整理")
+        heading("豆包 · 联网检索、页面理解和结果整理")
         val endpoint = field("豆包 API 地址", config.endpoint)
         val model = field("豆包模型", config.model)
         val key = field("豆包 API Key", "", true).apply { hint = if (config.apiKey.isBlank()) "请输入豆包 API Key" else "留空保留已保存的 Key" }
-        heading("千问 · 联网检索资料")
-        val searchEndpoint = field("千问 API 地址（百炼或业务空间）", searchConfig.endpoint)
-        val searchModel = field("千问联网模型", searchConfig.model).apply { hint = "例如 qwen3.8-flash" }
-        val searchKey = field("千问 API Key", "", true).apply { hint = if (searchConfig.apiKey.isBlank()) "请输入百炼 API Key" else "留空保留已保存的 Key" }
         fun businessConfig() = ModelConfig(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().ifBlank { config.apiKey })
-        fun researchConfig() = ModelConfig(searchEndpoint.text.toString().trim(), searchModel.text.toString().trim(),
-            searchKey.text.toString().ifBlank { searchConfig.apiKey }, ModelProvider.QWEN_SEARCH)
-        val searchCheck = Button(this).apply { text = "检测千问联网搜索" }
+        val searchCheck = Button(this).apply { text = "检测豆包联网搜索" }
         content.addView(searchCheck)
         content.addView(TextView(this).apply {
-            text = "千问只负责联网搜索，豆包负责看图与结果整理。两个 Key 分开加密保存在本机。检测通过后请点击保存，任务才会使用本次配置。"
+            text = "联网搜索和看图共用这一份豆包配置，Key 加密保存在本机。请在火山方舟开通联网内容插件。检测通过后点击保存，任务才会使用本次配置。"
             textSize = 12f; setPadding(0, 12, 0, 0)
         })
         val dialog = AlertDialog.Builder(this).setTitle("模型与联网搜索")
@@ -292,12 +285,12 @@ class MainActivity : Activity() {
         fun showCheck(title: String, message: String) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("关闭", null).show() }
         dialog.setOnShowListener {
             searchCheck.setOnClickListener {
-                val next = researchConfig()
+                val next = businessConfig()
                 searchCheck.isEnabled = false
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { controller.bridge.checkSearch(next) } }
-                        .onSuccess { showCheck("千问联网检查通过", it) }
-                        .onFailure { showCheck("千问联网检查未通过", it.message?.take(300) ?: "请求未成功") }
+                        .onSuccess { showCheck("豆包联网检查通过", it) }
+                        .onFailure { showCheck("豆包联网检查未通过", it.message?.take(300) ?: "请求未成功") }
                     searchCheck.isEnabled = true
                 }
             }
@@ -314,12 +307,11 @@ class MainActivity : Activity() {
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val next = businessConfig()
-                val nextSearch = researchConfig()
                 scope.launch { runCatching {
-                    withContext(Dispatchers.IO) { controller.reconfigure(next, nextSearch) }
+                    withContext(Dispatchers.IO) { controller.reconfigure(next) }
                 }.onSuccess {
                     dialog.dismiss(); loadedUrl = null; loadWorkbench()
-                    toast(if (nextSearch.apiKey.isBlank()) "豆包配置已保存；千问联网还需填写 API Key" else "已保存：千问联网、豆包业务")
+                    toast("豆包配置已保存，用于联网搜索与页面理解")
                 }
                     .onFailure { toast(it.message?.take(200) ?: "配置保存失败") } }
             }
