@@ -155,6 +155,52 @@ test('a coupon checkout entry is shown as a condition and never proof of payment
 });
 
 const rulesFixture=require('./fixtures/offer-rules-48b9.json').context.guided.purchase;
+const memberFixture=require('./fixtures/member-card-5882.json');
+test('actual old 5882 renders one member card and one expected Tmall reward without rewriting history',()=>{
+  const before=JSON.stringify(memberFixture),rows=offerRows(memberFixture);
+  assert.equal(memberFixture.offer_ledger.length,3);
+  assert.equal(rows.length,1);assert.equal(rows[0].group,'conditional');
+  assert.equal(rows[0].status,'入会条件待核实');assert.match(rows[0].title,/5元会员店铺优惠券/);
+  assert.ok(rows[0].details.includes('入会后可亨'));
+  assert.equal(rows[0].raw.scope,'SHOP');assert.ok(!rows[0].scopeNote);
+  assert.deepEqual(new Set(rows[0].raw.presentation_fact_ids),new Set(memberFixture.opportunities.map(row=>row.id)));
+  const bounds=new Set(rows[0].raw.evidence_regions.map(row=>JSON.stringify(row.bounds)));
+  assert.equal(bounds.size,2);
+  const reward=benefits(memberFixture);assert.equal(reward.length,1);
+  assert.equal(reward[0].amount,'预计 999 天猫积分');assert.equal(reward[0].evidenceRefs.length,2);
+  const preview=renderOffers(memberFixture,{compact:true}),detail=render(memberFixture);
+  assert.equal((preview.match(/class="offer-top"/g)||[]).length,1);
+  assert.match(preview,/入会条件待核实/);assert.match(preview,/预计 999 天猫积分/);
+  assert.match(detail,/等待核价/);assert.doesNotMatch(preview,/已到账|已含在合计中/);
+  assert.doesNotMatch(preview,/尚未读到天猫积分/);
+  assert.equal(JSON.stringify(memberFixture),before);
+});
+
+test('member-card compatibility requires same saved card, membership, amounts and complete terms',()=>{
+  const mutateText=(row,old,next)=>{
+    for(const key of ['text','source_text','condition'])row[key]=row[key].replaceAll(old,next);
+    row.source_fragments=row.source_fragments.map(value=>value.replaceAll(old,next));row.source_variants=[];
+  };
+  const changes=[row=>{row.evidence_ref='other';},row=>{row.evidence_bounds=[70,2000,1211,2200];},
+    row=>{row.evidence_bounds=[0,0,1220,2600];},
+    row=>{row.coordinate_space='normalized';},row=>{row.state='CLAIMABLE';},row=>{row.verification='image_observed';},
+    row=>{row.shop='other';},row=>{row.product='other';},row=>{row.offer_id='other';},row=>{row.scope='ITEM';},
+    row=>{row.amount_minor=501;},row=>{row.threshold_minor=502;},row=>{row.stacking='STACKABLE';},
+    row=>{row.available=false;},row=>{row.source_fragments=[];},row=>{row.condition+='；仅限新用户';},
+    row=>{row.source_variants[0].condition+='；有效期至2026.12.31';},
+    row=>mutateText(row,'¥5','¥6'),row=>mutateText(row,'限领1张','限领2张'),
+    row=>mutateText(row,'入会后可亨','非会员可享'),row=>mutateText(row,'满5.01可用','满5.02可用')];
+  for(const change of changes){const p=structuredClone(memberFixture);change(p.offer_ledger[1]);assert.equal(offerRows(p).length,2);}
+});
+
+test('one overlapping member card preserves contradictory application without promoting saving',()=>{
+  const p=structuredClone(memberFixture);
+  Object.assign(p.offer_ledger[1],{application:'applied',application_basis:'cart',applied_in:'cart'});
+  const rows=offerRows(p);assert.equal(rows.length,1);assert.equal(rows[0].raw.application_basis,'unconfirmed');
+  assert.equal(rows[0].group,'conditional');assert.ok(rows[0].raw.source_variants.some(row=>row.application==='applied'));
+  assert.doesNotMatch(renderOffers(p,{compact:true}),/已含在合计中/);
+});
+
 test('unaltered old 48b9 presents the same full coupon once while preserving both scopes and sources', () => {
   const before=JSON.stringify(rulesFixture),rows=offerRows(rulesFixture);
   assert.equal(rulesFixture.offer_ledger.length,2,'fixture remains the original two-fact report');

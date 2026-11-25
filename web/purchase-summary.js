@@ -27,7 +27,7 @@
       const conditional = reward.status === 'conditional';
       const state = redemption ? '抵扣条件待核实' : credited ? '已到账' : conditional ? '满足条件后获得' : '到账情况待核实';
       const prefix = redemption ? basis === 'up_to' ? '最多使用 ' : basis === 'estimated' ? '预计使用 ' : '使用 ' : basis === 'up_to' ? '最高 ' : basis === 'estimated' ? '预计 ' : '';
-      const program = text(reward.program);
+      const program = text(reward.program) || (['积分','天猫积分'].includes(unit) && /天猫积分/.test(semantics) ? '天猫积分' : '');
       const amount = quantity !== null && unit ? prefix + quantity.toLocaleString('zh-CN') + ' ' + (program || unit) : '';
       const title = text(row.display?.title) || label || (source.length <= 28 ? source : '') || (points ? '积分与京豆奖励' : type === 'financing_benefit' ? '分期息费权益' : '其他权益');
       rows.push({raw:row,title, source, type, points, amount, quantity, unit, state, credited, redemption, program,
@@ -55,8 +55,8 @@
     }).join('');
     return `<section class="purchase-benefits ${compact ? 'benefits-preview' : 'benefits-detail'}" aria-label="积分与其他权益"><div class="benefits-heading"><h4>积分等其他权益</h4><span>${rows.length} 项</span></div>${items}${compact && rows.length > shown.length ? `<p class="benefits-more">另有 ${rows.length - shown.length} 项权益，展开查看。</p>` : ''}<p class="benefits-note">${rows.some(row=>row.redemption)?'权益不另行折现，已计入平台合计的抵扣不重复扣减。':'单独记录，不抵扣本次现金支出。'}</p></section>`;
   }
-  // A few old reports stored one fully observed coupon twice when its model
-  // scope changed from SHOP to ITEM. This is presentation-only compatibility.
+  // Legacy reports can repeat one coupon after model scope/name changes.
+  // Match full terms or the same bounded member card; never rewrite the report.
   const exactTerm=value=>text(value).normalize('NFKC').replace(/鋪/g,'铺').replace(/\s+/g,'');
   function legacyCouponIdentity(row){
     if(row.kind!=='SHOP_COUPON'||row.verification!=='image_verified'||!['SHOP','ITEM'].includes(row.scope)||!refsFor(row).length)return null;
@@ -74,23 +74,45 @@
     return JSON.stringify([row.kind,row.platform||'',exactTerm(row.product),exactTerm(row.shop),row.offer_id||'',
       exactTerm(row.label),exactTerm(name),exactTerm(section),row.amount_minor,row.threshold_minor,row.percent_off??null,row.stacking||'',terms]);
   }
+  function memberCardTerms(row){
+    if(row.kind!=='SHOP_COUPON'||row.state!=='MEMBER_ONLY'||row.verification!=='image_verified'||row.scope!=='SHOP'||!text(row.condition)||!list(row.source_fragments).length)return null;
+    const parts=[row,...list(row.source_variants)].flatMap(value=>[...list(value.source_fragments),value.condition,value.source_text||value.text])
+      .flatMap(value=>text(value).replace(/鋪/g,'铺').split(/[；;。\n]/)).map(text).filter(Boolean);
+    const names=[...new Set(parts.filter(value=>/^会员店铺优惠[專专]?券[（(]限领\d+张[）)]$/.test(value)).map(exactTerm))];
+    if(names.length!==1||!parts.some(value=>/^入会后可[享亨]$/.test(value)))return null;
+    const terms=[...new Set(parts.filter(value=>!(/^(已[享亨]优惠|已领取|已领|领取|立即领取|领券|可领取|去领取|已使用|已抵扣|入会)$/.test(value)
+      ||/^店铺优惠(?:以下|此处)优惠(?:不可|不能|不支持)叠加使用$/.test(value))).map(exactTerm))].sort();
+    return JSON.stringify([names,terms]);
+  }
+  function sameMemberCard(a,b){
+    const terms=memberCardTerms(a);if(!terms||terms!==memberCardTerms(b)||!a.evidence_ref||a.evidence_ref!==b.evidence_ref)return false;
+    if(['platform','product','shop','scope','offer_id','benefit_type','amount_minor','threshold_minor','percent_off'].some(key=>(a[key]??null)!==(b[key]??null)))return false;
+    if(['amount_minor','threshold_minor'].some(key=>!Number.isSafeInteger(a[key])||a[key]<0))return false;
+    if(['stacking','available'].some(key=>![null,undefined,'','UNKNOWN'].includes(a[key])&&![null,undefined,'','UNKNOWN'].includes(b[key])&&a[key]!==b[key]))return false;
+    const boxes=[a.evidence_bounds,b.evidence_bounds];
+    if([a,b].some(row=>(row.coordinate_space||'pixels')!=='pixels')||boxes.some(box=>!Array.isArray(box)||box.length!==4||!box.every(Number.isSafeInteger)||!(0<=box[0]&&box[0]<box[2]&&0<=box[1]&&box[1]<box[3])))return false;
+    const [x,y]=boxes,overlap=Math.max(0,Math.min(x[2],y[2])-Math.max(x[0],y[0]))*Math.max(0,Math.min(x[3],y[3])-Math.max(x[1],y[1]));
+    return overlap>=.5*Math.max((x[2]-x[0])*(x[3]-x[1]),(y[2]-y[0])*(y[3]-y[1]));
+  }
   function legacyOfferLedger(values){
     const groups=[];
     for(const value of list(values)){
       const row=object(value),identity=legacyCouponIdentity(row);
-      const matches=identity?groups.filter(group=>group.identity===identity&&group.rows.every(old=>old.scope!==row.scope)
-        &&group.rows.every(old=>!['EXPIRED','SOLD_OUT'].includes(old.state)&&!['EXPIRED','SOLD_OUT'].includes(row.state))):[];
+      const matches=groups.filter(group=>group.rows.every(old=>sameMemberCard(old,row))||identity&&group.identity===identity&&group.rows.every(old=>old.scope!==row.scope)
+        &&group.rows.every(old=>!['EXPIRED','SOLD_OUT'].includes(old.state)&&!['EXPIRED','SOLD_OUT'].includes(row.state)));
       if(matches.length===1)matches[0].rows.push(row);else groups.push({identity,rows:[row]});
     }
     return groups.map(({rows})=>{
       if(rows.length===1)return rows[0];
-      const first=rows[0],refs=[...new Set(rows.flatMap(refsFor))];
+      const first=rows.slice().sort((a,b)=>text(b.condition).length-text(a.condition).length)[0],refs=[...new Set(rows.flatMap(refsFor))];
       const variants=rows.flatMap(row=>[row,...list(row.source_variants)]).map(row=>({text:row.text,source_text:row.source_text,condition:row.condition,
-        scope:row.scope,verification:row.verification,application:row.application,application_basis:row.application_basis,applied_in:row.applied_in,
+        scope:row.scope,state:row.state,stacking:row.stacking,available:row.available,verification:row.verification,application:row.application,application_basis:row.application_basis,applied_in:row.applied_in,
         evidence_ref:row.evidence_ref,evidence_refs:refsFor({...row,source_variants:[]}),evidence_bounds:row.evidence_bounds,coordinate_space:row.coordinate_space}));
       const regions=rows.flatMap(row=>[...list(row.evidence_regions),...(row.evidence_ref&&list(row.evidence_bounds).length===4?[{ref:row.evidence_ref,bounds:row.evidence_bounds,coordinate_space:row.coordinate_space||'pixels'}]:[])]);
       const conflicted=rows.some(row=>['application','application_basis','applied_in','eligibility'].some(key=>row[key]!==first[key]));
-      return {...first,evidence_refs:refs,source_variants:variants,evidence_regions:regions,scope:'UNKNOWN',scope_variants:['ITEM','SHOP'],scope_conflict:true,
+      const scopes=[...new Set(rows.map(row=>row.scope))].sort();
+      return {...first,evidence_refs:refs,source_variants:variants,evidence_regions:regions,
+        ...(scopes.length>1?{scope:'UNKNOWN',scope_variants:scopes,scope_conflict:true}:{}),
         presentation_fact_ids:rows.flatMap(row=>[row.fact_id,...list(row.presentation_fact_ids)]).filter(Boolean),
         ...(conflicted?{application:'observed',application_basis:'unconfirmed',applied_in:'unknown',applied:'UNKNOWN',eligibility:'unconfirmed'}:{})};
     });
@@ -110,11 +132,13 @@
       const basis=row.application_basis||row.applied_in;
       const unavailable=verified && (row.eligibility==='unavailable'||['EXPIRED','SOLD_OUT'].includes(row.state));
       const group=applied?'applied':!unavailable&&(verified||row.opportunity)?'conditional':'pending';
-      const status=applied?(basis==='cart'?'已含在合计中':'商品页已享'):unavailable?'当前不可用':group==='conditional'?'适用待核实':'条款待核实';
+      const status=applied?(basis==='cart'?'已含在合计中':'商品页已享'):unavailable?'当前不可用':group==='conditional'?(row.state==='MEMBER_ONLY'?'入会条件待核实':'适用待核实'):'条款待核实';
       let title=text(row.display?.title)||label;
       if (!title) title=({SHOP_COUPON:'店铺优惠券',PLATFORM_COUPON:'平台优惠券',DIRECT_DISCOUNT:'商品立减',PAYMENT:'支付优惠',SUBSIDY:'补贴优惠'})[row.kind]||'页面优惠';
+      if(row.state==='MEMBER_ONLY'&&row.kind==='SHOP_COUPON'&&verified&&Number.isSafeInteger(row.amount_minor)&&row.amount_minor>=0&&!/\d/.test(title.replace(/[（(]限领\d+张[）)]/g,'')))title=(row.amount_minor/100).toFixed(2).replace(/\.?0+$/,'')+'元'+title;
       const terms=list(row.display?.terms).map(text).filter(Boolean);
       const details=terms.length?terms:[...new Set((text(row.condition)||source).split(/[；;\n]/).map(text).filter(value=>value&&canonical(value)!==canonical(title)&&!/^([¥￥]\s*[\d.]+|领取|已[享亨]优惠)$/.test(value)))];
+      for(const term of (text(row.condition)||source).split(/[；;\n]/).map(text).filter(value=>/入会后|会员专享/.test(value)))if(!details.some(value=>canonical(value)===canonical(term)))details.push(term);
       const scopes=list(row.scope_variants),scopeNote=row.scope_conflict?(scopes.includes('ITEM')&&scopes.includes('SHOP')?'适用范围有分歧（商品 / 店铺），仍需核实。':'适用范围存在分歧，仍需核实。'):'';
       rows.push({raw:row,id,title,group,status,details,source,verified,scopeNote});
     }
