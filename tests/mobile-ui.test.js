@@ -53,11 +53,11 @@ async function harness(handler) {
       const request = {url, ...options, body: options.body ? JSON.parse(options.body) : undefined}; requests.push(request);
       return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
     }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
-    PurchaseSummary: require('../web/purchase-summary'), addEventListener: (name, fn) => windowEvents.set(name, fn)};
+    PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'), addEventListener: (name, fn) => windowEvents.set(name, fn)};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
-  const exposed = source.replace(/\}\)\(\);\s*$/, 'globalThis.testApp={state,refresh,selectTask,control,guided,legacy,createTask,render,actions,quoteDetail,quotesView,taskView,webChoices,invKey};})();');
+  const exposed = source.replace(/\}\)\(\);\s*$/, 'globalThis.testApp={state,refresh,selectTask,control,guided,legacy,createTask,render,actions,quoteDetail,quotesView,taskView,webChoices,invKey,update,resultPages,selectResult,confirmDeleteTask,confirmDeleteScreenshots,deleteSaved};})();');
   assert.notEqual(exposed, source, 'controller test seam must match the IIFE boundary');
   vm.runInContext(exposed, sandbox, {filename: 'mobile-app.js'});
   await tick();
@@ -88,8 +88,8 @@ test('actual b9 recent, history and archived cards bind 7899 to the source Taoba
 
 test('b9 result and evidence detail keep the verified source and unquoted JD target separate', async () => {
   const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);h.render(true);
-  const html=h.html(),source=html.match(/<section class="result-hero">[\s\S]*?<\/section>/)?.[0];
-  const target=html.match(/<section class="card quote-unverified">[\s\S]*?<\/section>/)?.[0];
+  const html=h.html(),source=html.match(/<section class="result-hero"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  const target=html.match(/<section class="card quote-unverified"[^>]*>[\s\S]*?<\/section>/)?.[0];
   assert.match(source,/淘宝 \/ 天猫/);assert.match(source,/7,899\.00/);assert.doesNotMatch(source,/京东/);
   assert.match(target,/京东/);assert.match(target,/等待核价/);assert.doesNotMatch(target,/7,899\.00/);
   h.quoteDetail(0);assert.match(h.elements.get('sheet').innerHTML,/淘宝 \/ 天猫 · 购买依据/);
@@ -350,7 +350,7 @@ test('actual 48b9 shows scoped restrictions and named reward uncertainty on the 
   assert.match(html,/<p class="offer-rule-text">此处店铺优惠不可叠加；适用范围以该区域原文为准。<\/p>/);
   assert.match(html,/页面提到淘金币，具体数量和使用方式尚未核实/);
   assert.match(html,/尚未读到天猫积分明细；未读到不等于没有/);
-  for(const frame of t.context.guided.offer_evidence)assert.ok(html.includes('src="'+frame.url+'"'));
+  for(const frame of t.context.guided.offer_evidence)assert.ok(!html.includes('src="'+frame.url+'"'),'evidence stays in the second-level detail view');
   assert.doesNotMatch(html,/reward_details_unconfirmed|not_visible_in_saved_image|已到账/);
   assert.equal(t.context.guided.purchase.offer_ledger.length,2,'run the unchanged old report');
   assert.equal((html.match(/class="offer-top"/g)||[]).length,1);
@@ -358,4 +358,80 @@ test('actual 48b9 shows scoped restrictions and named reward uncertainty on the 
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.match(detail,/此处店铺优惠不可叠加/);assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
   for(const frame of t.context.guided.offer_evidence)assert.ok(detail.includes('src="'+frame.url+'"'));
+});
+
+test('switching completed result pages never dispatches a control or changes the active platform', async () => {
+  const t=structuredClone(quoteSourceFixture),h=await harness();t.status='COMPLETED';h.attach(t);h.render(true);
+  const pages=h.resultPages(t);assert.equal(pages.length,2);
+  h.selectResult(pages[1].key);h.render(true);assert.equal(h.state.conversations.get(t.id).active,pages[1].key);
+  assert.equal(h.posts().length,0);assert.equal(t.platform,quoteSourceFixture.platform);
+  assert.match(h.html(),/role="tablist"/);assert.match(h.html(),/class="conversation-track" style="transform:translateX\(-100%\)"/);
+  assert.doesNotMatch(h.html(),/<img[^>]+class="evidence-img"|完整运行记录/);
+});
+
+test('a new task snapshot preserves which platform the reader chose', async () => {
+  const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);h.render(true);
+  h.selectResult('target');h.state.task={...t,revision:(t.revision||0)+1};h.render();
+  assert.equal(h.state.conversations.get(t.id).active,'target');
+  assert.match(h.html(),/data-result-page="target"/);
+});
+
+test('screenshot deletion uses its explicit list and preserves the recorded task', async () => {
+  const t={id:'task-a',revision:1,status:'COMPLETED',input:{text:'耳机'},context:{}},deleted={...t,revision:2,evidence_deleted:{at:'2026-11-26T12:00:00Z',names:['screen-'+ 'a'.repeat(32)+'.png']}};
+  const h=await harness(r=>reply(r.method==='DELETE'?{task:deleted,deleted_names:deleted.evidence_deleted.names}:r.url.endsWith('/screenshots')?{screenshots:[]}:r.url.includes('?')?[deleted]:deleted));
+  h.attach(t);h.confirmDeleteScreenshots(t.id,deleted.evidence_deleted.names);await h.deleteSaved('screenshots');
+  const request=h.requests.find(r=>r.method==='DELETE');assert.equal(request.url,'/api/tasks/task-a/screenshots');assert.deepEqual(request.body,{names:deleted.evidence_deleted.names});
+  assert.equal(h.state.task.id,t.id);assert.equal(h.state.task.revision,2);assert.equal(h.posts().length,0);
+});
+
+test('deleting an active record first cancels it and then deletes the same task', async () => {
+  const t={id:'task-a',revision:1,status:'RUNNING',input:{text:'耳机'},context:{}};
+  const h=await harness(r=>reply(r.method==='POST'?{...t,status:'CANCELLED',revision:2}:r.method==='DELETE'?{deleted_task_id:t.id}:[]));
+  h.attach(t);h.confirmDeleteTask();await h.deleteSaved('task');
+  const mutations=h.requests.filter(r=>r.method!=='GET');assert.equal(mutations.length,2);
+  assert.equal(mutations[0].url,'/api/tasks/task-a/control');assert.deepEqual(mutations[0].body,{action:'cancel'});
+  assert.equal(mutations[1].method,'DELETE');assert.equal(mutations[1].url,'/api/tasks/task-a');assert.equal(h.state.view,'history');
+});
+
+test('deletion confirmation cannot remove a different task after selection changes', async () => {
+  const a={id:'task-a',status:'COMPLETED',context:{}},b={...a,id:'task-b'},h=await harness();
+  h.attach(a);h.confirmDeleteTask();h.attach(b);await h.deleteSaved('task');assert.equal(h.requests.length,0);
+});
+
+test('busy deletion keeps the existing record when the worker has not stopped yet', async () => {
+  const t={id:'task-a',status:'COMPLETED',context:{}};
+  const h=await harness(r=>r.method==='DELETE'?reply({detail:'任务正在停止，请稍后重试'},409):reply(r.url.includes('?')?[t]:t));
+  h.attach(t);h.confirmDeleteTask();await h.deleteSaved('task');assert.equal(h.state.task.id,t.id);assert.equal(h.state.view,'task');
+  assert.match(h.elements.get('toast-region').children.at(-1).textContent,/任务正在停止/);
+});
+
+test('deleted screenshot names suppress image rendering while preserving recorded prices and readable explanation',async()=>{
+  const t=structuredClone(quoteSourceFixture),h=await harness(),row=MobileModel.purchase(t)[0],ref=row.evidenceRef;
+  t.evidence_deleted={at:'2026-11-26T12:00:00Z',names:['screen-'+ref+'.png']};h.attach(t);h.render(true);h.quoteDetail(0);
+  const html=h.elements.get('sheet').innerHTML;assert.match(html,/截图已删除，已读取信息保留/);assert.match(html,/7899\.00/);
+  assert.doesNotMatch(html,new RegExp('src="[^"]*screen-'+ref+'\\.png"'));
+});
+
+test('late task snapshots cannot resurrect a record after confirmed deletion',async()=>{
+  const t={id:'task-a',revision:1,status:'COMPLETED',context:{}},h=await harness(r=>reply(r.method==='DELETE'?{deleted_task_id:t.id}:[]));
+  h.attach(t);h.confirmDeleteTask();await h.deleteSaved('task');h.update({...t,revision:2});assert.equal(h.state.tasks.length,0);
+});
+
+test('FAILED is a saved terminal result and cannot display a resume the runtime rejects',async()=>{
+  const t={id:'task-a',status:'FAILED',context:{guided:{step:'blocked'}},input:{text:'耳机'}},h=await harness();h.attach(t);h.render(true);
+  assert.doesNotMatch(h.html(),/data-control="resume"|dealpilot:\/\/progress/);assert.match(h.html(),/回到首页重新发起比价/);
+});
+
+test('old stop confirmation cannot cancel the newly opened task',async()=>{
+  const a={id:'task-a',revision:1,status:'RUNNING',context:{}},b={...a,id:'task-b'};
+  const h=await harness(r=>reply(r.url.endsWith('task-b')?b:r.url.includes('?')?[a,b]:a));h.attach(a);h.actions['confirm-cancel']();
+  assert.match(h.elements.get('sheet').innerHTML,/data-control-task="task-a"/);
+  await h.selectTask(b.id);assert.equal(h.elements.get('sheet').open,false);
+  await h.legacy('cancel',undefined,a.id);assert.equal(h.posts().length,0);assert.equal(h.state.task.id,b.id);
+});
+
+test('recoverable error exposes both retry and a task-bound stop confirmation',async()=>{
+  const t={id:'task-a',revision:1,status:'ERROR',context:{guided:{step:'blocked'}}},h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/data-control="resume"/);assert.match(h.html(),/data-action="confirm-cancel"/);h.actions['confirm-cancel']();
+  assert.match(h.elements.get('sheet').innerHTML,/data-control="cancel" data-control-task="task-a"/);
 });
