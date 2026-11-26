@@ -402,7 +402,7 @@ test('busy deletion keeps the existing record when the worker has not stopped ye
   const t={id:'task-a',status:'COMPLETED',context:{}};
   const h=await harness(r=>r.method==='DELETE'?reply({detail:'任务正在停止，请稍后重试'},409):reply(r.url.includes('?')?[t]:t));
   h.attach(t);h.confirmDeleteTask();await h.deleteSaved('task');assert.equal(h.state.task.id,t.id);assert.equal(h.state.view,'task');
-  assert.match(h.elements.get('toast-region').children.at(-1).textContent,/任务正在停止/);
+  assert.ok(h.elements.get('sheet').open);assert.match(h.elements.get('sheet').innerHTML,/任务正在停止/);assert.match(h.elements.get('sheet').innerHTML,/重试删除/);
 });
 
 test('deleted screenshot names suppress image rendering while preserving recorded prices and readable explanation',async()=>{
@@ -434,4 +434,12 @@ test('recoverable error exposes both retry and a task-bound stop confirmation',a
   const t={id:'task-a',revision:1,status:'ERROR',context:{guided:{step:'blocked'}}},h=await harness();h.attach(t);h.render(true);
   assert.match(h.html(),/data-control="resume"/);assert.match(h.html(),/data-action="confirm-cancel"/);h.actions['confirm-cancel']();
   assert.match(h.elements.get('sheet').innerHTML,/data-control="cancel" data-control-task="task-a"/);
+});
+
+test('partial screenshot deletion explains partial failure and retries only on an explicit tap',async()=>{
+  const t={id:'task-a',revision:1,status:'COMPLETED',context:{}};let attempts=0;
+  const h=await harness(r=>r.method==='DELETE'?(++attempts===1?reply({error:'deletion_incomplete',detail:'部分文件未能删除，记录仍保留，请重试'},409):reply({task:t,deleted_names:['screen-one.png','screen-two.png']})):reply(r.url.endsWith('/screenshots')?{screenshots:[]}:r.url.includes('?')?[t]:t));
+  h.attach(t);h.confirmDeleteScreenshots(t.id,['screen-one.png','screen-two.png']);await h.deleteSaved('screenshots');
+  assert.equal(attempts,1);assert.ok(h.elements.get('sheet').open);assert.match(h.elements.get('sheet').innerHTML,/部分文件未能删除/);assert.doesNotMatch(h.elements.get('sheet').innerHTML,/截图仍保留/);assert.equal(h.state.task.id,t.id);
+  await h.actions['delete-screenshots']();assert.equal(attempts,2);assert.equal(h.state.deletion,null);assert.equal(h.state.task.id,t.id);
 });

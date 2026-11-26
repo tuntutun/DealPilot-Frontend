@@ -172,7 +172,11 @@
       if(kind==='screenshots'){if(result.task)update(result.task);toast('截图已删除，核价结果仍保留');if(state.taskId===id)await screenshots()}
       else {state.deletedTaskIds.add(id);state.tasks=state.tasks.filter(task=>task.id!==id);state.conversations.delete(id);state.screenshotLists.delete(id);state.screenshotSelections.delete(id);if(state.taskId===id){state.task=null;state.taskId=null;++state.selection;go('history')}toast('本次记录及截图已删除')}
       state.deletion=null;
-    }catch(error){toast(error.status===409?'任务正在停止，请刷新后重试删除。记录与截图仍保留。':error.message);if(!error.confirmed)state.uncertain.set(id,{revision:t.revision||0})}
+    }catch(error){
+      if(error.status===409&&state.taskId===id)sheet(error.code==='deletion_incomplete'?'部分文件未能删除':'暂时无法删除',`<p>${esc(error.message)}</p><button class="primary" data-action="delete-${kind==='screenshots'?'screenshots':'task'}">重试删除</button><button class="secondary" data-action="close-sheet">稍后处理</button>`);
+      else toast(error.message);
+      if(!error.confirmed)state.uncertain.set(id,{revision:t.revision||0});
+    }
     finally{state.busy.delete(id);await refresh();render(true)}
   }
   const actions = {
