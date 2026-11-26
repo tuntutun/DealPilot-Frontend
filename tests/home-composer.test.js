@@ -1,0 +1,48 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const Home=require('../web/home-composer');
+
+test('visible viewport uses actual resized height without subtracting a keyboard twice',()=>{
+  assert.deepEqual(Home.visibleViewport({height:412,offsetTop:0,scale:1},412),{height:412,top:0});
+  assert.deepEqual(Home.visibleViewport({height:412,offsetTop:8,scale:1},800),{height:412,top:8});
+  assert.deepEqual(Home.visibleViewport({height:206,offsetTop:40,scale:2},412),{height:412,top:0});
+  assert.deepEqual(Home.visibleViewport(null,780),{height:780,top:0});
+});
+
+test('long input scrolls within a bounded composer and can shrink again',()=>{
+  const node={isConnected:true,style:{},scrollTop:25,scrollHeight:220,value:'规格'.repeat(70)};
+  Home.fitInput(node);assert.equal(node.style.height,'112px');assert.equal(node.style.overflowY,'auto');assert.equal(node.scrollTop,25);
+  node.scrollHeight=24;Home.fitInput(node);assert.equal(node.style.height,'24px');assert.equal(node.style.overflowY,'hidden');
+});
+
+test('small visible IME area reserves room for the attachment and send controls',()=>{
+  const node={isConnected:true,style:{},scrollTop:0,scrollHeight:144,value:'规格\n'.repeat(6)};
+  Home.fitInput(node,320);
+  assert.equal(node.style.height,'60px');assert.equal(node.style.maxHeight,'60px');assert.equal(node.style.overflowY,'auto');
+  assert.equal(Home.inputHeightLimit(240),24);assert.equal(Home.inputHeightLimit(800),112);
+  assert.equal(node.value,'规格\n'.repeat(6));
+});
+
+test('mounting the same native input preserves Chinese composition and listens to the actual viewport',()=>{
+  const events={},nodeEvents={},properties={},classes={},frames=[];
+  const page={classList:{toggle:(name,value)=>classes[name]=value}};
+  const node={isConnected:true,style:{},scrollTop:0,scrollHeight:24,selectionEnd:0,value:'',closest:()=>page,addEventListener:(name,fn)=>nodeEvents[name]=fn};
+  const document={activeElement:null,documentElement:{dataset:{nativeApp:'true'},style:{setProperty:(key,value)=>properties[key]=value}},getElementById:()=>node,addEventListener:(name,fn)=>events[name]=fn};
+  const window={document,innerHeight:800,visualViewport:{height:800,offsetTop:0,scale:1,addEventListener:(name,fn)=>events['viewport:'+name]=fn},
+    requestAnimationFrame:fn=>{frames.push(fn);return frames.length},cancelAnimationFrame(){},addEventListener:(name,fn)=>events[name]=fn};
+  vm.createContext(window);vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/home-composer.js'),'utf8'),window);
+  window.HomeComposer.mount();document.activeElement=node;nodeEvents.compositionstart();window.HomeComposer.mount();
+  assert.equal(window.HomeComposer.isComposing(),true);
+  window.innerHeight=410;window.visualViewport.height=410;events['viewport:resize']();frames.shift()();
+  assert.equal(properties['--home-visible-height'],'410px');assert.equal(classes['keyboard-open'],true);
+  nodeEvents.compositionend();assert.equal(window.HomeComposer.isComposing(),false);
+  assert.ok(events['dealpilot:insets']);assert.ok(events['viewport:scroll']);
+});
+
+test('production composer includes no simulated keyboard or sample purchase flow',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../web/home-composer.js'),'utf8');
+  assert.doesNotMatch(source,/demo-keyboard|keyboardHTML|data-kb-action|小米手环|resetExample/);
+});

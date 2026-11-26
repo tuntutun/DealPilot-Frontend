@@ -72,7 +72,10 @@ class MainActivity : Activity() {
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             val keyboard = insets.getInsets(WindowInsets.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
-            insets
+            // The parent has already resized the WebView around bars and the
+            // real IME. Do not let WebView apply those same insets a second time;
+            // the page follows its actual visualViewport without a fake keyboard.
+            WindowInsets.CONSUMED
         }
         web = WebView(this).apply {
             setBackgroundColor(0xFFF5F6F8.toInt())

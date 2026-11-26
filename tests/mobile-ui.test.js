@@ -12,7 +12,7 @@ const quoteSourceFixture = require('./fixtures/quote-source-b9.json');
 
 // Execute the shipped controller with real presentation modules. The small DOM
 // boundary below only records markup/focus; layout is covered by browser QA.
-async function harness(handler) {
+async function harness(handler, options = {}) {
   const elements = new Map(), requests = [], readers = [], documentEvents = new Map(), windowEvents = new Map();
   let document;
   class Element {
@@ -32,6 +32,7 @@ async function harness(handler) {
     contains(el) { return el?.owner === this && el.isConnected; }
     scrollTo(x, y) { this.scrollTop = y; }
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+    setAttribute(name, value) { (this.attributes ||= {})[name] = String(value); }
     focus() { document.activeElement = this; }
     append(el) { this.children.push(el); }
     remove() { this.isConnected = false; }
@@ -53,7 +54,8 @@ async function harness(handler) {
       const request = {url, ...options, body: options.body ? JSON.parse(options.body) : undefined}; requests.push(request);
       return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
     }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
-    PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'), addEventListener: (name, fn) => windowEvents.set(name, fn)};
+    PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'),
+    HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, addEventListener: (name, fn) => windowEvents.set(name, fn)};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
@@ -73,9 +75,9 @@ function demand(id = 'task-a', handoff = 'handoff-a') {
       buttons: [{id: 'confirm_search', label: '确认并搜索'}, {id: 'revise_demand', label: '修改需求'}]}};
 }
 
-test('actual b9 recent, history and archived cards bind 7899 to the source Taobao report', async () => {
+test('actual b9 history and archived cards bind 7899 to the source Taobao report', async () => {
   const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);
-  for(const view of ['home','history']){
+  for(const view of ['history']){
     h.state.view=view;h.render(true);
     const card=h.html().match(/<button class="task-card"[\s\S]*?<\/button>/)?.[0];
     assert.ok(card);assert.match(card,/淘宝 \/ 天猫 · 待结算合计 ¥7,899\.00/);
@@ -204,9 +206,84 @@ test('poll rendering retains typed demand, focus and selection when task revisio
   const h = await harness();h.state.view = 'home';h.state.draft.text = '正在输入新的型号';h.render(true);
   const input = h.elements.get('demand');input.focus();input.setSelectionRange(2, 5);
   h.state.tasks = [demand()];h.render();
-  const next = h.elements.get('demand');assert.notEqual(next, input);
+  const next = h.elements.get('demand');assert.equal(next, input, 'background task changes must not replace the home textarea');
   assert.equal(h.document.activeElement, next);assert.equal(next.value, '正在输入新的型号');
   assert.deepEqual([next.selectionStart, next.selectionEnd], [2, 5]);
+});
+
+test('home uses the compact composer and keeps real settings reachable from records', async () => {
+  const h = await harness();h.state.tasks = [demand()];h.render(true);
+  assert.match(h.html(), /class="home-dock"/);
+  assert.match(h.html(), /id="home-send" type="submit"/);
+  assert.match(h.html(), /data-action="history" aria-label="查看比价记录"/);
+  assert.doesNotMatch(h.html(), /class="task-card"|class="tabbar"|class="discovery"|最近比价|demo-keyboard|sample-demand/);
+  assert.equal(h.state.draft.source_platform, 'AUTO');
+  h.actions.history();assert.match(h.html(), /data-action="me" aria-label="设置与权限"/);
+  h.actions.me();assert.match(h.html(), /dealpilot:\/\/accessibility/);assert.match(h.html(), /dealpilot:\/\/settings/);
+});
+
+test('plus menu keeps composition focus and exposes the existing tools without submitting', async () => {
+  const h = await harness(), input=h.elements.get('demand');input.focus();input.value='正在选规格';input.setSelectionRange(2,4);
+  h.documentEvents.get('input')({target:input});
+  let prevented=false;
+  h.documentEvents.get('pointerdown')({target:{closest:q=>q.startsWith('.home-tools')?{}:null},preventDefault(){prevented=true}});
+  assert.ok(prevented);h.actions['home-tools']();
+  assert.equal(h.document.activeElement,input);assert.equal(h.elements.get('demand'),input);
+  assert.equal(h.elements.get('home-add-menu').hidden,false);
+  assert.equal(h.elements.get('home-add-button').attributes['aria-expanded'],'true');
+  assert.match(h.html(), /data-action="upload"/);assert.match(h.html(), /data-action="link"/);assert.match(h.html(), /data-action="preferences"/);
+  assert.equal(h.posts().length,0);h.actions['home-tools']();assert.equal(h.elements.get('home-add-menu').hidden,true);
+});
+
+test('home input updates the send affordance without replacing its textarea', async () => {
+  const h=await harness(),input=h.elements.get('demand');input.focus();input.value='';
+  h.documentEvents.get('input')({target:input});assert.equal(h.elements.get('home-send').disabled,true);
+  input.value='给孩子买一副耳机';h.documentEvents.get('input')({target:input,isComposing:true});
+  assert.equal(h.elements.get('home-send').disabled,false);assert.equal(h.state.draft.text,input.value);
+  h.state.tasks=[demand('other')];await h.refresh();
+  assert.equal(h.elements.get('demand'),input);assert.equal(h.document.activeElement,input);
+  assert.equal(h.posts().length,0);
+});
+
+test('Chinese composition disables sending without changing the pending text', async () => {
+  let composing=false,changed=()=>{};
+  const composer={mount(){},focus(){},isComposing:()=>composing,onCompositionChange:callback=>{changed=callback}};
+  const h=await harness(undefined,{homeComposer:composer}),input=h.elements.get('demand');
+  input.value='正在输入 pin';h.documentEvents.get('input')({target:input});
+  composing=true;changed();assert.equal(h.elements.get('home-send').disabled,true);
+  await h.createTask();assert.equal(h.posts().length,0);assert.equal(input.value,'正在输入 pin');assert.equal(h.state.draft.text,input.value);
+  input.value='正在输入品牌';h.documentEvents.get('input')({target:input});composing=false;changed();
+  assert.equal(h.elements.get('home-send').disabled,false);assert.equal(input.value,'正在输入品牌');
+});
+
+test('first revealed policy keeps the price at the top until the user opts into following', async () => {
+  let mounted;
+  const controller={mount:config=>{mounted=config},suspend(){},forget(){}};
+  const h=await harness(undefined,{resultReveal:{create:()=>controller}});h.attach(demand());h.render(true);
+  const pane={scrollTop:0,scrollHeight:1600},key=mounted.activeKey;
+  mounted.onAppend(key,pane);assert.equal(pane.scrollTop,0);
+  const saved=h.state.conversations.get(h.state.taskId);assert.equal(saved.follow.get(key),false);assert.ok(saved.unseen.has(key));
+  saved.follow.set(key,true);mounted.onAppend(key,pane);assert.equal(pane.scrollTop,1600);
+});
+
+test('a home image can be removed and the same original file selected again', async () => {
+  const h=await harness(),file=Object.assign(new Blob(['image-bytes'],{type:'image/png'}),{name:'商品.png'});
+  const upload={id:'image-file',files:[file],value:'chosen'};
+  h.documentEvents.get('change')({target:upload});assert.equal(upload.value,'');assert.equal(h.state.uploads.length,1);
+  const first=h.state.uploads[0].url;
+  h.documentEvents.get('click')({target:{closest:q=>q==='[data-remove-upload]'?{dataset:{removeUpload:'0'}}:null}});
+  assert.equal(h.state.uploads.length,0);
+  upload.value='same-file';h.documentEvents.get('change')({target:upload});
+  assert.equal(upload.value,'');assert.equal(h.state.uploads.length,1);assert.equal(h.state.uploads[0].file,file);
+  assert.notEqual(h.state.uploads[0].url,first);assert.equal(h.posts().length,0);
+  URL.revokeObjectURL(h.state.uploads[0].url);
+});
+
+test('compact home retains all purchase settings in the real create request', async () => {
+  const h=await harness(request=>reply(request.url==='/api/tasks?archived=all'?[]:request.method==='POST'?demand():demand()));
+  h.state.draft={text:'耳机',url:'https://item.jd.com/123.html',quantity:3,requirements:'黑色，降噪',source_platform:'TAOBAO_FAMILY'};
+  await h.createTask();const body=h.posts()[0].body;
+  assert.deepEqual(JSON.parse(JSON.stringify(body)),{text:'耳机',url:'https://item.jd.com/123.html',quantity:3,requirements:'黑色，降噪',source_platform:'TAOBAO_FAMILY',images:[]});
 });
 
 test('native readiness event updates the real settings labels without leaking secret fields', async () => {
