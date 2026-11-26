@@ -31,3 +31,20 @@ test('repeated identities do not create duplicate reconciliation keys',()=>{
   const value={benefits:[{fact_id:'same',label:'积分奖励',benefit_type:'points',source_text:'预计100积分',reward:{quantity:100,unit:'积分',quantity_basis:'estimated'}}],offer_ledger:[{fact_id:'same',label:'积分奖励',benefit_type:'points',source_text:'预计100积分',reward:{quantity:100,unit:'积分',quantity_basis:'estimated'}}]};
   const rows=Results.policies(value);assert.equal(rows.length,1);assert.equal(new Set(rows.map(row=>row.key)).size,rows.length);
 });
+
+test('saved Taobao observations remain visible even when the verified ledger is empty',()=>{
+  const source=require('./fixtures/observed-offers-076.json');
+  const value={...source.purchase,observation_source:source};
+  const rows=Results.observedRows(value),html=Results.renderPolicies(value);
+  assert.equal(source.purchase.offer_ledger.length,0);
+  assert.match(html,/超级立减75元/);assert.match(html,/新品礼金/);
+  assert.match(html,/9\.58元起/);assert.match(html,/待核实/);
+  assert.equal(rows.filter(r=>r.text.includes('超级立减75元')).length,1);
+  assert.doesNotMatch(html,/not_visible_in_saved_image/);
+});
+test('cart promotions and reward observations retain decimals, minimums and conflicting conditions',()=>{
+  const value={observation_source:{offer_issues:[{text:'京豆可抵2.59元'},{text:'京豆可抵2.59元'},{text:'积分可抵259.99元起'}]},cart_promotions:{items:[{text:'满300减50'},{text:'满500减50'},{text:'国补15%，最高1500元'}],discount_summary:[{text:'已优惠50元'}]}};
+  const rows=Results.observedRows(value), html=Results.renderPolicies(value);
+  assert.equal(rows.length,6);assert.match(html,/259\.99元起/);assert.match(html,/国补15%/);assert.match(html,/满300减50/);assert.match(html,/满500减50/);
+  assert.doesNotMatch(html,/25999元|已到账/);
+});

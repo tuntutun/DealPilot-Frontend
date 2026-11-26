@@ -37,3 +37,5 @@
   background: var(--accent, #315cff);
 }
 @media (prefers-reduced-motion: reduce) { .policy-condition.is-revealing::after { display: none; } }
+
+.observation-row{padding:16px 0;border-bottom:1px solid #e4e7ed}.observation-row p{white-space:pre-line;line-height:1.7;color:#252a33;margin-top:8px}.observed-offers{margin-top:20px}

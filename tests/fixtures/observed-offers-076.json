@@ -1,0 +1,509 @@
+{
+  "offers": [],
+  "offer_candidates": [
+    {
+      "label": "超级立减75元",
+      "type": "DIRECT_DISCOUNT",
+      "kind": "DIRECT_DISCOUNT",
+      "amount_minor": 7500,
+      "threshold_minor": 0,
+      "percent_off": null,
+      "scope": "ITEM",
+      "state": "AUTO_APPLIED",
+      "stacking": "UNKNOWN",
+      "condition": "单件可用，限时优惠",
+      "applied": "APPLIED",
+      "source_text": "超级立减75元，无使用门槛，单件可用，限时优惠，已享优惠",
+      "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+      "evidence_bounds": [
+        59,
+        2137,
+        1231,
+        2328
+      ],
+      "source_fragments": [
+        "超级立减75元",
+        "¥75 无使用门槛",
+        "单件可用，限时优惠",
+        "已享优惠"
+      ],
+      "coordinate_space": "pixels"
+    },
+    {
+      "label": "超级立减75元",
+      "type": "DIRECT_DISCOUNT",
+      "kind": "DIRECT_DISCOUNT",
+      "amount_minor": 7500,
+      "threshold_minor": 0,
+      "percent_off": null,
+      "scope": "ITEM",
+      "state": "UNKNOWN",
+      "stacking": "UNKNOWN",
+      "condition": "单件可用，限时优惠",
+      "applied": "APPLIED",
+      "source_text": "超级立减75元 单件可用，限时优惠 无使用门槛 已享优惠",
+      "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+      "evidence_bounds": [
+        101,
+        1857,
+        1240,
+        2049
+      ],
+      "source_fragments": [
+        "已享优惠",
+        "超级立减75元",
+        "¥75",
+        "无使用门槛",
+        "单件可用，限时优惠"
+      ],
+      "coordinate_space": "pixels"
+    }
+  ],
+  "offer_issues": [
+    {
+      "source": "model",
+      "text": "超级立减75元，无使用门槛，单件可用，限时优惠，已享优惠",
+      "reason": "not_visible_in_saved_image",
+      "ref": "df353f83cea74465af042c2d192eb7c6"
+    },
+    {
+      "source": "ocr",
+      "text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+      "reason": "reward_details_unconfirmed",
+      "ref": "df353f83cea74465af042c2d192eb7c6",
+      "evidence_bounds": [
+        44,
+        1634,
+        1184,
+        1672
+      ]
+    },
+    {
+      "source": "ocr",
+      "text": "减30",
+      "reason": "needs_independent_confirmation",
+      "ref": "df353f83cea74465af042c2d192eb7c6"
+    },
+    {
+      "source": "ocr",
+      "text": "超级立减75元",
+      "reason": "needs_independent_confirmation",
+      "ref": "df353f83cea74465af042c2d192eb7c6"
+    },
+    {
+      "source": "model",
+      "text": "超级立减75元 无使用门槛 单件可用，限时优惠 已享优惠",
+      "reason": "not_visible_in_saved_image",
+      "ref": "df353f83cea74465af042c2d192eb7c6"
+    },
+    {
+      "source": "model",
+      "text": "超级立减75元 单件可用，限时优惠 无使用门槛 已享优惠",
+      "reason": "not_visible_in_saved_image",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0"
+    },
+    {
+      "source": "ocr",
+      "text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+      "reason": "reward_details_unconfirmed",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+      "evidence_bounds": [
+        44,
+        1364,
+        1184,
+        1402
+      ]
+    },
+    {
+      "source": "ocr",
+      "text": "淘全币淘金币可抵9.58元起",
+      "reason": "reward_details_unconfirmed",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+      "evidence_bounds": [
+        47,
+        2337,
+        593,
+        2379
+      ]
+    },
+    {
+      "source": "ocr",
+      "text": "超級级立减75元",
+      "reason": "needs_independent_confirmation",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0"
+    },
+    {
+      "source": "model",
+      "text": "¥75 超级立减75元 无使用门槛 单件可用，限时优惠 已享优惠",
+      "reason": "not_visible_in_saved_image",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0"
+    },
+    {
+      "source": "model",
+      "text": "¥30 新品礼金 无使用门槛 新品每日首购专享，即时有效 已享优惠",
+      "reason": "not_visible_in_saved_image",
+      "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0"
+    }
+  ],
+  "offer_text_only": [],
+  "purchase": {
+    "offer_ledger": [],
+    "offer_rules": [
+      {
+        "id": "cc70dfb04ef6930cb849",
+        "kind": "included_benefits",
+        "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+        "scope": "display_price",
+        "scope_label": "当前展示价说明",
+        "applies_to_text": "适用范围以该区域原文为准",
+        "verification": "image_observed",
+        "evidence_origin": "saved_image_ocr",
+        "evidence_binding": "ocr_offer_rule_region",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0",
+          "df353f83cea74465af042c2d192eb7c6"
+        ],
+        "evidence_bounds": [
+          44,
+          1634,
+          1184,
+          1672
+        ],
+        "coordinate_space": "pixels",
+        "evidence_regions": [
+          {
+            "ref": "df353f83cea74465af042c2d192eb7c6",
+            "bounds": [
+              44,
+              1634,
+              1184,
+              1672
+            ],
+            "coordinate_space": "pixels"
+          },
+          {
+            "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+            "bounds": [
+              44,
+              1364,
+              1184,
+              1402
+            ],
+            "coordinate_space": "pixels"
+          }
+        ],
+        "source_variants": [
+          {
+            "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+            "scope": "display_price",
+            "scope_label": "当前展示价说明",
+            "applies_to_text": "适用范围以该区域原文为准",
+            "verification": "image_observed",
+            "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+            "evidence_refs": [
+              "df353f83cea74465af042c2d192eb7c6"
+            ],
+            "evidence_bounds": [
+              44,
+              1634,
+              1184,
+              1672
+            ],
+            "coordinate_space": "pixels"
+          },
+          {
+            "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+            "scope": "display_price",
+            "scope_label": "当前展示价说明",
+            "applies_to_text": "适用范围以该区域原文为准",
+            "verification": "image_observed",
+            "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+            "evidence_refs": [
+              "ca0cb3a147b04a7b8a04691b1fd3eee0"
+            ],
+            "evidence_bounds": [
+              44,
+              1364,
+              1184,
+              1402
+            ],
+            "coordinate_space": "pixels"
+          }
+        ]
+      },
+      {
+        "id": "5c99739de00da066c334",
+        "kind": "price_estimate",
+        "source_text": "以上优惠为系统根据可享活动优惠的预估值,查看详信>",
+        "scope": "display_price",
+        "scope_label": "本面板价格说明",
+        "applies_to_text": "以上优惠",
+        "verification": "image_observed",
+        "evidence_origin": "saved_image_ocr",
+        "evidence_binding": "ocr_offer_rule_region",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "evidence_refs": [
+          "df353f83cea74465af042c2d192eb7c6"
+        ],
+        "evidence_bounds": [
+          35,
+          2446,
+          1060,
+          2487
+        ],
+        "coordinate_space": "pixels",
+        "evidence_regions": [
+          {
+            "ref": "df353f83cea74465af042c2d192eb7c6",
+            "bounds": [
+              35,
+              2446,
+              1060,
+              2487
+            ],
+            "coordinate_space": "pixels"
+          }
+        ],
+        "source_variants": [
+          {
+            "source_text": "以上优惠为系统根据可享活动优惠的预估值,查看详信>",
+            "scope": "display_price",
+            "scope_label": "本面板价格说明",
+            "applies_to_text": "以上优惠",
+            "verification": "image_observed",
+            "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+            "evidence_refs": [
+              "df353f83cea74465af042c2d192eb7c6"
+            ],
+            "evidence_bounds": [
+              35,
+              2446,
+              1060,
+              2487
+            ],
+            "coordinate_space": "pixels"
+          }
+        ]
+      },
+      {
+        "id": "340d855558e1bd3f7fe4",
+        "kind": "price_estimate",
+        "source_text": "以上优惠为系统根可亨活动优惠的预估值,查看详情>",
+        "scope": "display_price",
+        "scope_label": "本面板价格说明",
+        "applies_to_text": "以上优惠",
+        "verification": "image_observed",
+        "evidence_origin": "saved_image_ocr",
+        "evidence_binding": "ocr_offer_rule_region",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ],
+        "evidence_bounds": [
+          35,
+          2446,
+          1059,
+          2487
+        ],
+        "coordinate_space": "pixels",
+        "evidence_regions": [
+          {
+            "ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+            "bounds": [
+              35,
+              2446,
+              1059,
+              2487
+            ],
+            "coordinate_space": "pixels"
+          }
+        ],
+        "source_variants": [
+          {
+            "source_text": "以上优惠为系统根可亨活动优惠的预估值,查看详情>",
+            "scope": "display_price",
+            "scope_label": "本面板价格说明",
+            "applies_to_text": "以上优惠",
+            "verification": "image_observed",
+            "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+            "evidence_refs": [
+              "ca0cb3a147b04a7b8a04691b1fd3eee0"
+            ],
+            "evidence_bounds": [
+              35,
+              2446,
+              1059,
+              2487
+            ],
+            "coordinate_space": "pixels"
+          }
+        ]
+      }
+    ],
+    "cart_promotions": {
+      "status": "recorded",
+      "evidence_ref": "e06e23d0a834495c8f17f38fe311ba23",
+      "items": [],
+      "discount_summary": [
+        {
+          "text": "含礼金共减1051明细へ",
+          "amount_minor": null,
+          "verification": "unconfirmed",
+          "evidence_ref": "e06e23d0a834495c8f17f38fe311ba23",
+          "evidence_bounds": [
+            376,
+            2641,
+            792,
+            2679
+          ]
+        }
+      ],
+      "discount_total_minor": null,
+      "basis": "cart_image",
+      "subtracted_from_baseline": false
+    },
+    "benefits": [],
+    "missing_information": [
+      {
+        "field": "offer_evidence",
+        "reason": "not_visible_in_saved_image",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "source_text": "超级立减75元，无使用门槛，单件可用，限时优惠，已享优惠",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "df353f83cea74465af042c2d192eb7c6"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "reward_details_unconfirmed",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益展",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0",
+          "df353f83cea74465af042c2d192eb7c6"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "needs_independent_confirmation",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "source_text": "减30",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "df353f83cea74465af042c2d192eb7c6"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "needs_independent_confirmation",
+        "evidence_ref": "df353f83cea74465af042c2d192eb7c6",
+        "source_text": "超级立减75元",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "df353f83cea74465af042c2d192eb7c6"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "not_visible_in_saved_image",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "source_text": "超级立减75元 单件可用，限时优惠 无使用门槛 已享优惠",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "reward_details_unconfirmed",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "source_text": "淘金币抵扣金额待核",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "needs_independent_confirmation",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "source_text": "超級级立减75元",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "not_visible_in_saved_image",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "source_text": "¥75 超级立减75元 无使用门槛 单件可用，限时优惠 已享优惠",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ]
+      },
+      {
+        "field": "offer_evidence",
+        "reason": "not_visible_in_saved_image",
+        "evidence_ref": "ca0cb3a147b04a7b8a04691b1fd3eee0",
+        "source_text": "¥30 新品礼金 无使用门槛 新品每日首购专享，即时有效 已享优惠",
+        "scope": "saved_offer_region",
+        "blocks_cart_quote": false,
+        "suggested_action": "reread_saved_region",
+        "severity": "supplemental",
+        "evidence_refs": [
+          "ca0cb3a147b04a7b8a04691b1fd3eee0"
+        ]
+      }
+    ]
+  },
+  "cart": {
+    "threshold_promotions": {
+      "promotions": [],
+      "discount_summary": [
+        {
+          "text": "含礼金共减1051明细へ",
+          "amount_minor": null,
+          "evidence_ref": "e06e23d0a834495c8f17f38fe311ba23",
+          "evidence_bounds": [
+            376,
+            2641,
+            792,
+            2679
+          ],
+          "verification": "unconfirmed",
+          "reason": "discount_decimal_unconfirmed"
+        }
+      ],
+      "discount_total_minor": null
+    }
+  }
+}
