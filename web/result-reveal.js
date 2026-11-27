@@ -50,7 +50,7 @@
     }
     function sync(key, input, options = {}) {
       const page = get(key), existed = page.order.length > 0;
-      page.stopped = options.stopped === true;
+      page.stopped = options.stopped === true;page.externallyPaused=options.paused===true;
       page.order = [];
       for (const item of input) {
         const id = String(item.key), full = String(item.text ?? '');
@@ -74,12 +74,12 @@
     function status(key) {
       const page = get(key), records = page.order.map(id => page.segments.get(id));
       const pending = records.some(record => record.count < record.units.length);
-      return {paused: page.paused, stopped: page.stopped, pending, complete: !pending,
+      return {paused: page.paused||page.externallyPaused, stopped: page.stopped, pending, complete: !pending,
         total: records.length, completed: records.filter(record => record.count === record.units.length).length};
     }
     function advance(key, steps = 1) {
       const page = get(key);
-      if (page.paused || page.stopped) return null;
+      if (page.paused || page.externallyPaused || page.stopped) return null;
       const id = page.order.find(id => { const item = page.segments.get(id); return item.count < item.units.length; });
       if (id === undefined) return null;
       const record = page.segments.get(id), count = Number.isFinite(steps) ? Math.max(0, Math.floor(steps)) : 0;
@@ -104,7 +104,7 @@
 
   function create(options = {}) {
     const win = options.window || host, doc = options.document || win?.document;
-    const delay = options.delay ?? 34, storageKey = 'dealpilot:result-display:v1';
+    const delay = options.delay ?? 34, storageKey = options.storageKey || 'dealpilot:result-display:v1';
     const clock = options.clock || {setTimeout: (...args) => setTimeout(...args), clearTimeout: value => clearTimeout(value)};
     let storage = options.storage;
     if (storage === undefined) { try { storage = win?.sessionStorage; } catch { storage = null; } }
@@ -157,6 +157,11 @@
           node.classList.toggle('is-revealing', cursor);
           if (cursor) activeCursor = true;
         }
+        // Suppress unreached paragraph containers as well as empty text, so
+        // borders, tinted notes and separators appear with their first word.
+        for (const block of page.pane.querySelectorAll('[data-reveal-block]')) {
+          block.hidden = ![...block.querySelectorAll('[data-reveal-key][data-reveal-text]')].some(node => node.textContent.trim());
+        }
         page.pane.scrollTop = before;
         if (notify && changed) mounted.onAppend?.(key, page.pane);
       }
@@ -183,7 +188,7 @@
       cancelTick();
       if (mounted && mounted.taskId !== config.taskId) save();
       const panes = new Map(), value = model(config.taskId);
-      for (const pane of config.container.querySelectorAll('.platform-result')) {
+      for (const pane of config.container.querySelectorAll(config.paneSelector || '.platform-result')) {
         const key = pane.getAttribute('data-platform-key');
         if (!key) continue;
         const nodes = new Map(), segments = [];
@@ -192,7 +197,7 @@
           if (nodes.has(id)) continue;
           nodes.set(id, node); segments.push({key: id, text: node.getAttribute('data-reveal-text')});
         }
-        value.sync(key, segments, {stopped: config.stopped, reducedMotion: motion?.matches === true});
+        value.sync(key, segments, {paused:config.paused, stopped: config.stopped, reducedMotion: motion?.matches === true||config.completeInactive===true&&key!==config.activeKey});
         panes.set(key, {pane, nodes});
       }
       mounted = {...config, activeKey: config.activeKey || panes.keys().next().value, panes};
