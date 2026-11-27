@@ -8,6 +8,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const text = value => typeof value === 'string' ? value.trim() : '';
   const key = value => encodeURIComponent(String(value));
+  let renderMemo=null;
   function purchase(row) {
     return {...row.purchase, observation_source: row.source, platform: row.platform,
       offer_rules: list(row.purchase?.offer_rules).length ? row.purchase.offer_rules : list(row.source?.offer_rules),
@@ -26,18 +27,17 @@
       status: row.redemption || row.points || ['gift','later_reward'].includes(row.type) ? row.state : '适用条件待核实',
       original: row.raw.source_text || row.source || '', kind: 'benefit', raw: row.raw, terms: [...new Set([row.scopeNote, row.condition || row.source, row.expiry && '有效期：' + row.expiry, row.redemptionText].filter(Boolean))],
     });
-    const distinct=rows.filter((row,index)=>!rows.slice(0,index).some(other=>
-      other.status===row.status&&other.kind===row.kind&&!conflictingFacts(other.raw,row.raw)&&
-      coversText(other.original,row.original)&&coversText(row.original,other.original)&&
-      coversText([other.original,...other.terms].join('；'),[row.original,...row.terms].join('；'))&&
-      coversText([row.original,...row.terms].join('；'),[other.original,...other.terms].join('；'))));
+    const distinct=groupPresentation(rows, row=>row.original,
+      (a,b)=>a.kind===b.kind&&(a.status===b.status||!a.raw.state||!b.raw.state||[a.raw.state,b.raw.state].includes('UNKNOWN')));
     const keys = new Map();
     return distinct.map(row => { const count = keys.get(row.key) || 0; keys.set(row.key, count + 1); return {...row, key: row.key + ':' + count}; });
   }
   // Compare presentation text only. Saved facts, evidence and price calculations
   // stay untouched; decimals and the association between labels and money survive.
   function sourceProfile(value) {
-    let normalized = text(value).normalize('NFKC').replace(/超級级立减|超級立减/g,'超级立减').toLowerCase();
+    const cacheKey=text(value);
+    if(renderMemo?.profiles.has(cacheKey))return renderMemo.profiles.get(cacheKey);
+    let normalized = text(value).normalize('NFKC').replace(/滿/g,'满').replace(/己计入/g,'已计入').replace(/超級级立减|超級立减/g,'超级立减').toLowerCase();
     // These layouts place one standalone saving before or after its label. Do
     // not reorder arbitrary amounts (e.g. a coupon's threshold and discount).
     if (/^(?:plus会员|省钱卡)(?:\s|[¥￥])/i.test(normalized)) {
@@ -64,7 +64,9 @@
     const clauses = [...new Set(normalized.replace(/[:：]\s*/g,':').split(/[\s，,；;、。|]+/).filter(Boolean))];
     const numbers = [...normalized.matchAll(/\d+(?:\.\d+)?/g)].map(match=>match[0]);
     const layout=!/[;；]/.test(normalized)&&(directLayout?direct[2]:normalized.match(/^(plus会员|省钱卡|京东联名卡)(?=[\s,，;；])/i)?.[1]);
-    return {compact,clauses,numbers,layout,key:compact};
+    const result={compact,clauses,numbers,layout,key:compact};
+    if(renderMemo)renderMemo.profiles.set(cacheKey,result);
+    return result;
   }
   function coversText(full, part) {
     const a=sourceProfile(full),b=sourceProfile(part);
@@ -95,13 +97,159 @@
     }
     return ['program','direction','quantity','unit','quantity_basis','expiry_text','redemption_text'].some(field=>known(a.reward?.[field])&&known(b.reward?.[field])&&a.reward[field]!==b.reward[field]);
   }
+  // A report can contain several readings of one card (native text, image
+  // extraction and OCR). Group only the presentation; saved facts stay intact.
+  const original = row => text(row?.source_text || row?.text);
+  const certainty = row => row?.verification==='image_verified'?3:row?.verification==='image_observed'?2:1;
+  const visibleText = value => sourceProfile(value).compact.replace(/[「」『』“”"'<>《》]/g,'');
+  const references = row => [...new Set([row?.evidence_ref,row?.ref,...list(row?.evidence_refs),...list(row?.reward?.evidence_refs),...list(row?.evidence_regions).map(x=>x?.ref)].filter(Boolean))];
+  function distance(a,b,limit=2) {
+    if(Math.abs(a.length-b.length)>limit)return limit+1;
+    let previous=Array.from({length:b.length+1},(_,i)=>i);
+    for(let i=1;i<=a.length;i++){
+      const next=[i];
+      for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,previous[j]+1,previous[j-1]+Number(a[i-1]!==b[j-1]));
+      if(Math.min(...next)>limit)return limit+1;
+      previous=next;
+    }
+    return previous[b.length];
+  }
+  function rewardSource(row, counterpart={}) {
+    let value=visibleText(original(row));
+    const reward=row?.reward||{}, other=counterpart?.reward||{};
+    const program=[reward.program,other.program].find(name=>name&&name!==reward.unit&&name.length>=4);
+    // Correct a noisy program heading for comparison only, never its displayed
+    // wording or quantity. The complete reward sentence must still match.
+    if(program&&reward.direction==='earned'&&Number.isSafeInteger(reward.quantity)&&
+       reward.quantity===other.quantity&&reward.unit===other.unit&&reward.direction===other.direction){
+      const tail=value.match(/(购买预计可得\d+积分)$/);
+      if(tail){const heading=value.slice(0,tail.index);if(distance(heading,program,1)<=1)value=program+tail[0];}
+    }
+    return value;
+  }
+  function cardFields(row) {
+    const body=original(row),parts=body.split(/[；;\n]/).map(visibleText).filter(Boolean);
+    if(parts.length<3)return null;
+    // A name, one standalone amount and complete clauses may change visual
+    // order. Do not split clauses at commas or detach a threshold from a value.
+    const name=parts.find(part=>part.length>=3&&!/[\d¥￥]/.test(part)&&
+      !/^(?:无使用门槛|已享优惠|立即领取|额外可享|即时有效|白条购买)$/.test(part));
+    if(!name)return null;
+    return {name,parts:[...new Set(parts)].sort()};
+  }
+  function sameCardFields(a,b) {
+    const left=cardFields(a),right=cardFields(b);
+    return !!left&&!!right&&left.name===right.name&&left.parts.join('|')===right.parts.join('|');
+  }
+  function sameEvidenceCard(a,b) {
+    if(!a.evidence_ref||a.evidence_ref!==b.evidence_ref||(a.coordinate_space||'pixels')!==(b.coordinate_space||'pixels'))return false;
+    const [x,y]=[a.evidence_bounds,b.evidence_bounds];
+    if(![x,y].every(box=>Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)&&box[2]>box[0]&&box[3]>box[1]))return false;
+    const area=box=>(box[2]-box[0])*(box[3]-box[1]);
+    const overlap=Math.max(0,Math.min(x[2],y[2])-Math.max(x[0],y[0]))*Math.max(0,Math.min(x[3],y[3])-Math.max(x[1],y[1]));
+    return overlap>=.9*Math.min(area(x),area(y));
+  }
+  function displayConflict(a={},b={}) {
+    const known=value=>value!==undefined&&value!==null&&value!==''&&!['UNKNOWN','unknown','unconfirmed'].includes(value);
+    const fields=['platform','product','shop','offer_id','amount_minor','threshold_minor','percent_off','stacking','state','eligibility','available','benefit_type','scope','applied'];
+    if(fields.some(field=>known(a[field])&&known(b[field])&&a[field]!==b[field]&&
+      !(field==='scope'&&![a.scope,b.scope].every(scope=>['ITEM','SHOP','PLATFORM','ORDER','CART'].includes(scope)))&&
+      !(field==='scope'&&sameEvidenceCard(a,b)&&/^[\p{Script=Han}]{4}/u.test(a.label||'')&&
+        (a.label.startsWith(b.label)||b.label?.startsWith(a.label)))))return true;
+    if((a.application==='applied')!==(b.application==='applied')&&known(a.application)&&known(b.application))return true;
+    const ar=a.reward||{},br=b.reward||{};
+    if(['cash_equivalent_minor','expiry_text','redemption_text'].some(field=>known(ar[field])!==known(br[field])))return true;
+    if(['direction','quantity','unit','quantity_basis','status','expiry_text','redemption_text','cash_equivalent_minor'].some(field=>known(ar[field])&&known(br[field])&&ar[field]!==br[field]))return true;
+    if(known(ar.program)&&known(br.program)&&ar.program!==br.program&&
+       !(rewardSource(a,b)===rewardSource(b,a)&&[ar.program,br.program].includes(ar.unit)))return true;
+    return false;
+  }
+  function ocrCovered(full,part) {
+    if(part?.source!=='ocr'&&part?.verification!=='image_observed')return false;
+    if(!references(full).some(ref=>references(part).includes(ref)))return false;
+    const a=visibleText(original(full)),b=visibleText(original(part));
+    if(/[不无未非]/.test(a+b))return false;
+    if(b.length<16||a.length<b.length-2||a.length>500||b.length>300)return false;
+    const numeric=value=>(value.match(/\d+(?:\.\d+)?/g)||[]).join('|');
+    const protectedWords=value=>(value.match(/不可叠加|可叠加|不支持|不参与|不能|非会员|仅限|仅|未领取|已领取|已享|会员|新用户|新客|无使用门槛|满|减|抵|返|最高|最多|至少|以上|以下|不|无|未|非/g)||[]).filter(word=>word!=='返'||!b.startsWith('返')).join('|');
+    const budget=Math.min(2,Math.floor(b.length/18));
+    for(let offset=0;offset<=Math.max(0,a.length-b.length+budget);offset++){
+      for(let delta=-budget;delta<=budget;delta++){
+        const fragment=a.slice(offset,offset+b.length+delta);
+        if(numeric(fragment)!==numeric(b)||protectedWords(fragment)!==protectedWords(b))continue;
+        if(distance(fragment,b,budget)<=budget)return true;
+      }
+    }
+    return false;
+  }
+  function memberConditionCovered(full,part) {
+    const condition=text(part.condition||part.reward?.condition);
+    if(!condition||coversText(original(full),condition)||coversText(full.condition||'',condition))return true;
+    // The established member-card layout can express the same fee/saving in a
+    // sentence. Remove only whole known fields after normalizing those roles;
+    // any new eligibility, payment method or time restriction remains unmatched.
+    const profile=sourceProfile(original(full).replace(/[;；]/g,' '));
+    if(!profile.layout||!['plus会员','省钱卡','京东联名卡'].includes(profile.layout))return false;
+    let remaining=sourceProfile(condition.replace(/需(?:要)?开通/g,'').replace(/年费\s*(\d+(?:\.\d+)?)元的/g,'¥$1/年')
+      .replace(/费用\s*(\d+(?:\.\d+)?)元\//g,'¥$1/').replace(/可享/g,'享')
+      .replace(/本单立减\s*(\d+(?:\.\d+)?)元/g,'本单再省¥$1')).compact;
+    for(const clause of profile.clauses.map(visibleText).sort((a,b)=>b.length-a.length))remaining=remaining.split(clause).join('');
+    return !remaining;
+  }
+  function presentationCovers(full,part) {
+    if(!renderMemo||!full||!part||typeof full!=='object'||typeof part!=='object')return uncachedPresentationCovers(full,part);
+    let matches=renderMemo.coverage.get(full);
+    if(matches?.has(part))return matches.get(part);
+    const result=uncachedPresentationCovers(full,part);
+    if(!matches){matches=new WeakMap();renderMemo.coverage.set(full,matches);}
+    matches.set(part,result);
+    return result;
+  }
+  function uncachedPresentationCovers(full,part) {
+    if(displayConflict(full,part))return false;
+    const a=original(full),b=original(part);
+    if(!a||!b)return false;
+    const normalizedFull=rewardSource(full,part),normalizedPart=rewardSource(part,full);
+    const sourceCovered=coversText(a,b)||sameCardFields(full,part)||
+      (normalizedFull===normalizedPart)||
+      (normalizedFull.includes(normalizedPart)&&!['非','不','未','无'].some(prefix=>normalizedFull.includes(prefix+normalizedPart)))||ocrCovered(full,part);
+    if(!sourceCovered)return false;
+    const condition=text(part.condition||part.reward?.condition);
+    // Extractor paraphrases may differ, but a newly supplied condition cannot
+    // disappear merely because the title or amount matched another row.
+    if(condition&&!coversText(a,condition)&&!coversText(full.condition||full.reward?.condition||'',condition)&&
+       !readingTextCovered(full,condition)&&visibleText(condition)!==visibleText(b)&&
+       !normalizedFull.includes(visibleText(condition))&&!memberConditionCovered(full,part))return false;
+    return true;
+  }
+  function groupPresentation(rows, wording, compatible=()=>true) {
+    const groups=[];
+    const cleanHeading=row=>row.raw?.reward?.program&&visibleText(wording(row)).startsWith(row.raw.reward.program)?1:0;
+    const ordered=rows.map((row,index)=>({row,index})).sort((a,b)=>certainty(b.row.raw)-certainty(a.row.raw)||cleanHeading(b.row)-cleanHeading(a.row)||wording(b.row).length-wording(a.row).length||a.index-b.index);
+    for(const entry of ordered){
+      const matches=groups.filter(group=>compatible(group.row,entry.row)&&presentationCovers(group.row.raw,entry.row.raw)&&
+        list(entry.row.terms).every(term=>[original(entry.row.raw),entry.row.raw?.condition,entry.row.raw?.reward?.condition].some(value=>visibleText(value)===visibleText(term))||coversText(wording(group.row),term)||list(group.row.terms).some(other=>coversText(other,term))));
+      if(matches.length!==1){groups.push({...entry,members:[entry]});continue;}
+      matches[0].members.push(entry);
+    }
+    return groups.sort((a,b)=>Math.min(...a.members.map(x=>x.index))-Math.min(...b.members.map(x=>x.index))).map(group=>{
+      const first=group.members.reduce((a,b)=>a.index<b.index?a:b),raw=group.row.raw;
+      if(group.members.length===1)return group.row;
+      const variants=group.members.flatMap(({row})=>[row.raw,...list(row.raw?.source_variants)]);
+      const scopes=[...new Set(variants.map(row=>row?.scope).filter(scope=>scope&&scope!=='UNKNOWN'))];
+      return {...group.row,key:first.row.key,...(scopes.length>1&&group.row.terms?{terms:[...group.row.terms,'适用范围有分歧，仍需核实；同一截图中的这项优惠合并展示。']}:{}),raw:{...raw,
+        evidence_refs:[...new Set(variants.flatMap(references))],
+        source_variants:variants,
+        presentation_fact_ids:[...new Set(variants.map(row=>row?.fact_id).filter(Boolean))]}};
+    });
+  }
   function observedRows(value) {
     const source=value.observation_source||{}, rows=[];
     const add=(items,scope,status,rank)=>list(items).forEach(item=>{
       const raw=typeof item==='string'?item:item?.source_text||item?.text||item?.label||item?.reason_text;
       if(!text(raw))return;
-      const entry={text:text(raw),scope,status,key:scope+':'+sourceProfile(raw).key,raw:item,rank};
-      const existing=rows.find(row=>row.scope===scope&&!conflictingFacts(row.raw,item)&&coversText(row.text,raw)&&coversText(raw,row.text));
+      const entry={text:text(raw),scope,status,key:scope+':'+sourceProfile(raw).key,raw:typeof item==='string'?{text:item}:item,rank};
+      const existing=rows.find(row=>row.scope===scope&&presentationCovers(row.raw,entry.raw)&&presentationCovers(entry.raw,row.raw));
       if(!existing)rows.push(entry);
       else if(rank>existing.rank)Object.assign(existing,entry);
     });
@@ -120,38 +268,123 @@
     // A complete reading can cover a repeated fragment. A weaker reading must
     // never hide verified wording; conflicting states/amounts remain separate.
     const keyCounts=new Map();
-    return rows.filter(row=>{
+    const distinct=rows.filter(row=>{
       const covering=rows.filter(other=>other!==row&&other.scope===row.scope&&other.rank>=row.rank&&!conflictingFacts(other.raw,row.raw)&&coversText(other.text,row.text)&&!coversText(row.text,other.text));
       // An ambiguous fragment may belong to different coupons. Keep it rather
       // than arbitrarily assigning it to one set of eligibility conditions.
       const maximal=covering.filter(other=>!covering.some(candidate=>candidate!==other&&coversText(candidate.text,other.text)&&!coversText(other.text,candidate.text)));
       return maximal.length!==1;
-    }).map(row=>{const count=keyCounts.get(row.key)||0;keyCounts.set(row.key,count+1);return {...row,key:row.key+':'+count};});
+    });
+    return groupPresentation(distinct,row=>row.text,(a,b)=>a.scope===b.scope&&a.rank>=b.rank)
+      .map(row=>{const count=keyCounts.get(row.key)||0;keyCounts.set(row.key,count+1);return {...row,key:row.key+':'+count};});
+  }
+  function sameSourceBlock(a={},b={}) {
+    const fields=['platform','product','shop','offer_id','benefit_type'];
+    if(['cash_equivalent_minor','expiry_text','redemption_text'].some(field=>(a.reward?.[field]??null)!==(b.reward?.[field]??null)))return false;
+    if(fields.some(field=>a[field]&&b[field]&&a[field]!==b[field]))return false;
+    if(['program','direction','quantity','unit','quantity_basis','status','expiry_text','redemption_text','cash_equivalent_minor'].some(field=>a.reward?.[field]!==undefined&&a.reward?.[field]!==null&&b.reward?.[field]!==undefined&&b.reward?.[field]!==null&&a.reward[field]!==b.reward[field]))return false;
+    const left=visibleText(original(a)),right=visibleText(original(b));
+    if(!left||!right)return false;
+    if(left===right||sameCardFields(a,b))return true;
+    if([a,...list(a.source_variants)].some(row=>visibleText(original(row))===right)||[b,...list(b.source_variants)].some(row=>visibleText(original(row))===left))return true;
+    const ap=sourceProfile(original(a).replace(/[;；]/g,' ')),bp=sourceProfile(original(b).replace(/[;；]/g,' '));
+    if(ap.layout&&ap.layout===bp.layout&&ap.clauses.slice().sort().join('|')===bp.clauses.slice().sort().join('|'))return true;
+    const shared=references(a).some(ref=>references(b).includes(ref));
+    {
+      const fragments=(list(b.source_fragments).length?b.source_fragments:original(b).split(/[；;\s]+/)).map(text).filter(Boolean);
+      const matches=fragments.filter(part=>coversText(original(a),part));
+      const anchor=matches.some(part=>visibleText(part).length>=4&&!/[\d¥￥]/.test(part)&&!/^无使用门槛|已享优惠|即时有效|先到先得$/.test(part));
+      const numbers=sourceProfile(original(b)).numbers;
+      const bound=(original(b).match(/(?:满|抵|返|最高|最多|至少)[¥￥]?\d+(?:\.\d+)?/g)||[]);
+      const stateOnly=fragments.filter(part=>!matches.includes(part)).every(part=>/^(?:已[享亨]优惠|已领取|立即领取|领取)$/.test(visibleText(part)));
+      if((shared||stateOnly)&&fragments.length>=3&&anchor&&matches.length>=fragments.length-1&&numbers.every(value=>ap.numbers.includes(value))&&bound.every(value=>visibleText(original(a)).includes(visibleText(value))))return true;
+    }
+    // Partial readings belong to one block only with shared saved evidence.
+    // Different decimals and opposite wording are never treated as OCR noise.
+    return references(a).some(ref=>references(b).includes(ref))&&
+      (coversText(original(a),original(b))||coversText(original(b),original(a))||ocrCovered(a,b)||ocrCovered(b,a));
+  }
+  function readingTextCovered(a,value) {
+    if(!text(value))return true;
+    if([a,...list(a.source_variants)].some(row=>coversText(original(row),value)))return true;
+    const clauses=text(value).split(/[；;，,。]/).filter(Boolean);
+    return clauses.length>1&&clauses.every(clause=>!/^\s*(?:满|减|抵|返)[¥￥]?\d/.test(clause)&&coversText(original(a),clause));
+  }
+  function readingDifferences(a={},b={}) {
+    const notes=[],known=value=>value!==undefined&&value!==null&&value!==''&&!['UNKNOWN','unknown','unconfirmed'].includes(value);
+    const labels={scope:'适用范围',state:'优惠状态',amount_minor:'优惠金额',threshold_minor:'使用门槛',percent_off:'优惠比例',stacking:'叠加规则',applied:'是否已享',application:'优惠是否生效',available:'可用状态',eligibility:'适用条件'};
+    const names={ITEM:'商品',SHOP:'店铺',PLATFORM:'平台',ORDER:'订单',CART:'购物车',CLAIMABLE:'可领取',CLAIMED:'已领取',AUTO_APPLIED:'自动享受',MEMBER_ONLY:'会员专享',EXPIRED:'已过期',SOLD_OUT:'已领完',APPLIED:'已享',CONDITIONAL:'有条件',NOT_APPLIED:'未享',STACKABLE:'可叠加',NOT_STACKABLE:'不可叠加',EXCLUSIVE:'互斥',applied:'已生效',conditional:'有条件',observed:'仅观测到',true:'可用',false:'不可用'};
+    for(const [field,label] of Object.entries(labels)){
+      if(!known(a[field])||!known(b[field])||a[field]===b[field])continue;
+      const display=value=>field.endsWith('_minor')&&Number.isSafeInteger(value)?'¥'+value/100:field==='percent_off'?value+'%':names[String(value)]||String(value);
+      notes.push(label+'有不同记录：'+display(a[field])+' / '+display(b[field])+'，待核实。');
+    }
+    const fragments=list(b.source_fragments).length?[...b.source_fragments]:original(b).split(/[；;\n]/);
+    if(list(b.source_fragments).length){
+      let uncovered=visibleText(original(b));
+      for(const part of b.source_fragments)uncovered=uncovered.split(visibleText(part)).join('');
+      if(uncovered)fragments.push(original(b));
+    }
+    for(const part of fragments){
+      if(text(part)&&!readingTextCovered(a,part)&&!ocrCovered(a,{...b,source_text:part,text:part}))notes.push('补充原文：'+part);
+    }
+    for(const condition of [b.condition,...list(b.display?.terms)]){
+      if(text(condition)&&visibleText(condition)!==visibleText(original(b))&&!readingTextCovered(a,condition)&&!coversText(a.condition||'',condition)&&!memberConditionCovered(a,{condition}))notes.push('另一次读取的条件：'+condition);
+    }
+    return notes;
+  }
+  function sourceBlocks(rows,extras,rules=[]) {
+    const blocks=[...rows.map(row=>({row,scope:'商品优惠',raw:row.raw})),...rules.map(row=>({row,scope:'使用说明',raw:row.raw,rule:true}))],remaining=[];
+    for(const candidate of extras){
+      const matches=blocks.filter(block=>(block.scope===candidate.scope||block.rule&&candidate.scope==='商品优惠')&&sameSourceBlock(block.raw,candidate.raw));
+      if(matches.length!==1){const row={...candidate};remaining.push(row);blocks.push({row,scope:row.scope,raw:row.raw});continue;}
+      const block=matches[0];
+      block.row.displayNotes=[...new Set([...list(block.row.displayNotes),...readingDifferences(block.raw,candidate.raw)])];
+      // Preserve the additional readings on this ephemeral projection, without
+      // changing the report or treating one extractor interpretation as fact.
+      block.row.displayReadings=[...list(block.row.displayReadings),candidate.raw];
+      block.raw={...block.raw,evidence_refs:[...new Set([...references(block.raw),...references(candidate.raw)])],
+        source_variants:[...list(block.raw.source_variants),candidate.raw]};
+    }
+    return remaining;
+  }
+  function renderReadingNotes(row) {
+    return list(row.displayNotes).map((note,index)=>`<p class="conversation-capture-note observation-disagreement" data-ui-key="disagreement:${index}">${esc(note)}</p>`).join('');
   }
   function renderPolicies(value) {
-    const rows = policies(value), rules = Summary.offerRules(value), review = Summary.rewardReview(value);
-    const restrictions = rules.length ? `<section class="offer-rules conversation-rules" aria-label="重要使用限制">${rules.map((row,index) => `<div class="offer-rule" data-ui-key="rule:${key(row.summary)}:${index}"><p class="offer-rule-text">${row.supported ? '' : '待核实：'}${esc(row.summary)}</p>${row.detail ? `<p class="offer-rule-context">${esc(row.detail)}</p>` : ''}${row.raw?.source_text&&row.raw.source_text!==row.summary?`<p class="offer-rule-context">原文：${esc(row.raw.source_text)}</p>`:''}</div>`).join('')}</section>` : '';
-    const policyRows = rows.length ? `<section class="conversation-policies benefits-preview" aria-label="已读取的优惠政策"><div class="benefits-heading"><h4>优惠与权益</h4><span>${rows.length} 项</span></div>${rows.map(row => `<article class="policy-row policy-${row.kind}" data-ui-key="${key(row.key)}"><div class="offer-top"><span class="offer-title">${esc(row.title)}</span><span class="policy-status">${esc(row.status)}</span></div>${[row.original,...row.terms.filter(term=>!coversText(row.original,term))].filter(Boolean).map((term,index) => `<p class="policy-condition" data-ui-key="term:${index}" data-reveal-key="${key(row.key)}:${index}" data-reveal-text="${esc(term)}">${esc(term)}</p>`).join('')}</article>`).join('')}</section>` : '';
-    const missing = review.rows.map(row => row.message).concat(review.missing.length ? ['尚未读到' + review.missing.join('、') + '明细；未读到不等于没有。'] : []);
+    const previous=renderMemo;
+    renderMemo={profiles:new Map(),coverage:new WeakMap()};
+    try{return renderPolicySnapshot(value);}finally{renderMemo=previous;}
+  }
+  function renderPolicySnapshot(value) {
+    const rows = policies(value), review = Summary.rewardReview(value);
+    const rules=Summary.offerRules(value).filter((row,index,all)=>!all.slice(0,index).some(other=>
+      !!original(other.raw)&&visibleText(original(other.raw))===visibleText(original(row.raw))&&
+      other.raw?.scope===row.raw?.scope&&other.raw?.applies_to_text===row.raw?.applies_to_text));
+
+    const missing = [...new Set(review.rows.map(row => row.message).concat(review.missing.length ? ['尚未读到' + review.missing.join('、') + '明细；未读到不等于没有。'] : []))];
     const pending = missing.length ? `<section class="conversation-pending" aria-label="仍需核实">${missing.map(message => `<p data-ui-key="pending:${key(message)}">${esc(message)}</p>`).join('')}</section>` : '';
     const capture = Summary.offerCapture(value);
     const captureNote = capture && !capture.complete ? '<p class="conversation-capture-note">京东优惠尚未读全，未核实的部分不计入省钱结论。</p>' : '';
-    const known=[...Summary.offerRows(value).map(row=>row.raw),...Summary.benefits(value).map(row=>row.raw),...list(value.offer_rules)].filter(Boolean);
+    const known=[...rows.map(row=>row.raw),...list(value.offer_rules)].filter(Boolean);
     // This section displays saved source text, not generated interpretations.
     // Keep the underlying conflicting records intact, while printing identical
     // source wording once. Identity and earned/redemption direction still differ.
-    const differentOrigin=(a={},b={})=>['platform','product','shop','offer_id','benefit_type'].some(field=>a[field]&&b[field]&&a[field]!==b[field])||
-      ['program','direction','unit'].some(field=>a.reward?.[field]&&b.reward?.[field]&&a.reward[field]!==b.reward[field]);
+    const sourceCovers=presentationCovers;
     const candidates=observedRows(value).filter(row=>!known.some(raw=>{
       const scope=list(value.offer_rules).includes(raw)?'使用说明':'商品优惠';
-      return row.scope===scope&&!differentOrigin(raw,row.raw)&&coversText(raw.source_text||raw.text||'',row.text);
+      return row.scope===scope&&sourceCovers(raw,row.raw);
     }));
     const extra=candidates.filter((row,index)=>{
-      if(candidates.slice(0,index).some(other=>other.scope===row.scope&&!differentOrigin(other.raw,row.raw)&&coversText(other.text,row.text)&&coversText(row.text,other.text)))return false;
-      const covering=candidates.filter(other=>other!==row&&other.scope===row.scope&&!differentOrigin(other.raw,row.raw)&&coversText(other.text,row.text)&&!coversText(row.text,other.text));
-      return !covering.length||covering.some(other=>covering.some(candidate=>!coversText(candidate.text,other.text)&&!coversText(other.text,candidate.text)));
+      if(candidates.slice(0,index).some(other=>other.scope===row.scope&&sourceCovers(other.raw,row.raw)&&sourceCovers(row.raw,other.raw)))return false;
+      const covering=candidates.filter(other=>other!==row&&other.scope===row.scope&&sourceCovers(other.raw,row.raw)&&!sourceCovers(row.raw,other.raw));
+      return !covering.length||covering.some(other=>covering.some(candidate=>!sourceCovers(candidate.raw,other.raw)&&!sourceCovers(other.raw,candidate.raw)));
     });
-    const observations=extra.length?`<section class="observed-offers" aria-label="其他已读取优惠原文"><div class="benefits-heading"><h4>${rows.length?'其他优惠原文':'优惠原文'}</h4><span>${extra.length} 项</span></div><p class="conversation-capture-note">保留读取原文，适用条件待核实；不从购物车合计再次扣减。</p>${extra.map(row=>`<article class="observation-row" data-ui-key="raw:${key(row.key)}"><span class="small">${esc(row.scope)} · ${esc(row.status)}</span><p class="policy-condition" data-reveal-key="raw:${key(row.key)}" data-reveal-text="${esc(row.text)}">${esc(row.text)}</p></article>`).join('')}</section>`:'';
+    const visibleExtra=sourceBlocks(rows,extra,rules);
+    const restrictions = rules.length ? `<section class="offer-rules conversation-rules" aria-label="重要使用限制">${rules.map((row,index) => `<div class="offer-rule" data-ui-key="rule:${key(row.summary)}:${index}"><p class="offer-rule-text">${row.supported ? '' : '待核实：'}${esc(row.summary)}</p>${row.detail ? `<p class="offer-rule-context">${esc(row.detail)}</p>` : ''}${row.raw?.source_text&&row.raw.source_text!==row.summary?`<p class="offer-rule-context">原文：${esc(row.raw.source_text)}</p>`:''}${renderReadingNotes(row)}</div>`).join('')}</section>` : '';
+
+    const policyRows = rows.length ? `<section class="conversation-policies benefits-preview" aria-label="已读取的优惠政策"><div class="benefits-heading"><h4>优惠与权益</h4><span>${rows.length} 项</span></div>${rows.map(row => `<article class="policy-row policy-${row.kind}" data-ui-key="${key(row.key)}"><div class="offer-top"><span class="offer-title">${esc(row.title)}</span><span class="policy-status">${esc(row.status)}</span></div>${[row.original,...row.terms.filter(term=>!coversText(row.original,term))].filter(Boolean).map((term,index) => `<p class="policy-condition" data-ui-key="term:${index}" data-reveal-key="${key(row.key)}:${index}" data-reveal-text="${esc(term)}">${esc(term)}</p>`).join('')}${renderReadingNotes(row)}</article>`).join('')}</section>` : '';
+    const observations=visibleExtra.length?`<section class="observed-offers" aria-label="其他已读取优惠原文"><div class="benefits-heading"><h4>${rows.length?'其他优惠原文':'优惠原文'}</h4><span>${visibleExtra.length} 项</span></div><p class="conversation-capture-note">保留读取原文，适用条件待核实；不从购物车合计再次扣减。</p>${visibleExtra.map(row=>`<article class="observation-row" data-ui-key="raw:${key(row.key)}"><span class="small">${esc(row.scope)} · ${esc(row.status)}</span><p class="policy-condition" data-reveal-key="raw:${key(row.key)}" data-reveal-text="${esc(row.text)}">${esc(row.text)}</p>${renderReadingNotes(row)}</article>`).join('')}</section>`:'';
     return restrictions + policyRows + observations + pending + captureNote;
   }
   function renderRevealControls() {
