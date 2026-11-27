@@ -109,3 +109,13 @@ test('separate offers never exchange a threshold, reward direction or membership
     [{text:'京豆100',benefit_type:'points'},{text:'京豆100',benefit_type:'coin_redemption'}]
   ])assert.equal(Results.observedRows({observation_source:{offer_issues:entries}}).length,2);
 });
+test('source display ignores paraphrased extractor fields but retains new original constraints',()=>{
+  const cards=[
+    {source_text:'PLUS会员 ¥99/年，享无限免邮 ¥50 本单再省',scope:'MEMBER',condition:'需开通年费99元的PLUS会员可享无限免邮，本单立减50元'},
+    {source_text:'PLUS会员 ¥50 本单再省 ¥99/年，享无限免邮',scope:'ITEM',condition:'需开通PLUS会员，费用99元/年'}
+  ];
+  const html=Results.renderPolicies({observation_source:{offer_candidates:cards}});
+  assert.equal((html.match(/class="observation-row"/g)||[]).length,1);
+  const changed=Results.renderPolicies({observation_source:{offer_candidates:[...cards,{source_text:'PLUS会员 ¥99/年，享无限免邮 ¥50 本单再省，仅限新用户'}]}});
+  assert.match(changed,/仅限新用户/);
+});

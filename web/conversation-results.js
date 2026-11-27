@@ -80,9 +80,19 @@
   }
   function conflictingFacts(a={},b={}) {
     const known=value=>value!==undefined&&value!==null&&value!==''&&value!=='UNKNOWN'&&value!=='unknown';
+    const left=sourceProfile(a.source_text||a.text||''),right=sourceProfile(b.source_text||b.text||'');
+    const sameCard=!!left.layout&&left.layout===right.layout&&left.clauses.slice().sort().join('|')===right.clauses.slice().sort().join('|');
     const fields=['platform','product','shop','offer_id','amount_minor','threshold_minor','percent_off','stacking','state','eligibility','available','benefit_type','scope','application','applied'];
-    if(fields.some(field=>known(a[field])&&known(b[field])&&a[field]!==b[field]))return true;
-    if(known(a.condition)&&known(b.condition)&&sourceProfile(a.condition).compact!==sourceProfile(b.condition).compact)return true;
+    if(fields.some(field=>known(a[field])&&known(b[field])&&a[field]!==b[field]&&!(sameCard&&field==='scope')))return true;
+    if(known(a.condition)&&known(b.condition)&&sourceProfile(a.condition).compact!==sourceProfile(b.condition).compact){
+      // One complete saved membership card can be paraphrased differently by
+      // the extractor. Its original fields are the display identity; retain
+      // genuinely new restrictions that the card itself did not show.
+      const extraRestriction=row=>[...String(row.condition).matchAll(/(?:仅限|仅|限于|不支持|不可|不能|新用户|新客|首单|非会员|到期|有效期)[^，,；;。]*/g)].map(match=>match[0]).filter(clause=>!coversText(row.source_text||row.text||'',clause));
+      const original=a.source_text||a.text||'',other=b.source_text||b.text||'';
+      const conditionsInOriginal=[original,other].some(source=>coversText(source,a.condition)&&coversText(source,b.condition));
+      if(!conditionsInOriginal&&(!sameCard||JSON.stringify(extraRestriction(a))!==JSON.stringify(extraRestriction(b))))return true;
+    }
     return ['program','direction','quantity','unit','quantity_basis','expiry_text','redemption_text'].some(field=>known(a.reward?.[field])&&known(b.reward?.[field])&&a.reward[field]!==b.reward[field]);
   }
   function observedRows(value) {
@@ -127,10 +137,20 @@
     const capture = Summary.offerCapture(value);
     const captureNote = capture && !capture.complete ? '<p class="conversation-capture-note">京东优惠尚未读全，未核实的部分不计入省钱结论。</p>' : '';
     const known=[...Summary.offerRows(value).map(row=>row.raw),...Summary.benefits(value).map(row=>row.raw),...list(value.offer_rules)].filter(Boolean);
-    const extra=observedRows(value).filter(row=>!known.some(raw=>{
+    // This section displays saved source text, not generated interpretations.
+    // Keep the underlying conflicting records intact, while printing identical
+    // source wording once. Identity and earned/redemption direction still differ.
+    const differentOrigin=(a={},b={})=>['platform','product','shop','offer_id','benefit_type'].some(field=>a[field]&&b[field]&&a[field]!==b[field])||
+      ['program','direction','unit'].some(field=>a.reward?.[field]&&b.reward?.[field]&&a.reward[field]!==b.reward[field]);
+    const candidates=observedRows(value).filter(row=>!known.some(raw=>{
       const scope=list(value.offer_rules).includes(raw)?'使用说明':'商品优惠';
-      return row.scope===scope&&!conflictingFacts(raw,row.raw)&&coversText(raw.source_text||raw.text||'',row.text);
+      return row.scope===scope&&!differentOrigin(raw,row.raw)&&coversText(raw.source_text||raw.text||'',row.text);
     }));
+    const extra=candidates.filter((row,index)=>{
+      if(candidates.slice(0,index).some(other=>other.scope===row.scope&&!differentOrigin(other.raw,row.raw)&&coversText(other.text,row.text)&&coversText(row.text,other.text)))return false;
+      const covering=candidates.filter(other=>other!==row&&other.scope===row.scope&&!differentOrigin(other.raw,row.raw)&&coversText(other.text,row.text)&&!coversText(row.text,other.text));
+      return !covering.length||covering.some(other=>covering.some(candidate=>!coversText(candidate.text,other.text)&&!coversText(other.text,candidate.text)));
+    });
     const observations=extra.length?`<section class="observed-offers" aria-label="其他已读取优惠原文"><div class="benefits-heading"><h4>${rows.length?'其他优惠原文':'优惠原文'}</h4><span>${extra.length} 项</span></div><p class="conversation-capture-note">保留读取原文，适用条件待核实；不从购物车合计再次扣减。</p>${extra.map(row=>`<article class="observation-row" data-ui-key="raw:${key(row.key)}"><span class="small">${esc(row.scope)} · ${esc(row.status)}</span><p class="policy-condition" data-reveal-key="raw:${key(row.key)}" data-reveal-text="${esc(row.text)}">${esc(row.text)}</p></article>`).join('')}</section>`:'';
     return restrictions + policyRows + observations + pending + captureNote;
   }
