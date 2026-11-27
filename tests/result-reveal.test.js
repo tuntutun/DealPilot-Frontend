@@ -192,3 +192,10 @@ test('only policy prose opts into reveal; restrictions and task controls stay in
   assert.match(html, /data-reveal-key=/); assert.match(html, /data-reveal-text="积分可抵259.99元"/);
   const controls = Results.renderRevealControls(); assert.match(controls, /data-reveal-action="toggle"/); assert.doesNotMatch(controls, /data-action=|data-control=|data-guided=/);
 });
+
+test('task pause freezes frontend output until real task resume while preserving decimals',()=>{
+  const model=Reveal.createModel();model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}]);model.advance('jd',2);
+  const shown=model.visible('jd','amount');model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:true});
+  assert.equal(model.advance('jd',100),null);assert.equal(model.visible('jd','amount'),shown);
+  model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:false});model.advance('jd',100);assert.equal(model.visible('jd','amount'),'核价 ¥259.99');
+});

@@ -33,6 +33,7 @@ async function harness(handler, options = {}) {
     scrollTo(x, y) { this.scrollTop = y; }
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
     setAttribute(name, value) { (this.attributes ||= {})[name] = String(value); }
+    removeAttribute(name) { if(this.attributes)delete this.attributes[name]; }
     focus() { document.activeElement = this; }
     append(el) { this.children.push(el); }
     remove() { this.isConnected = false; }
@@ -59,7 +60,7 @@ async function harness(handler, options = {}) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
-  const exposed = source.replace(/\}\)\(\);\s*$/, 'globalThis.testApp={state,refresh,selectTask,control,guided,legacy,createTask,render,actions,quoteDetail,quotesView,taskView,webChoices,invKey,update,resultPages,selectResult,confirmDeleteTask,confirmDeleteScreenshots,deleteSaved};})();');
+  const exposed = source.replace(/\}\)\(\);\s*$/, 'globalThis.testApp={state,refresh,selectTask,control,guided,legacy,createTask,render,actions,quoteDetail,quotesView,taskView,webChoices,invKey,update,resultPages,selectResult,confirmDeleteTask,confirmDeleteScreenshots,deleteSaved,primaryState};})();');
   assert.notEqual(exposed, source, 'controller test seam must match the IIFE boundary');
   vm.runInContext(exposed, sandbox, {filename: 'mobile-app.js'});
   await tick();
@@ -136,12 +137,12 @@ test('creation dispatches the actual API payload once even under repeated submit
   Object.assign(h.state.draft, {text: '  耳机  ', quantity: 2, requirements: '黑色', source_platform: 'JD'});
   const first = h.createTask(), second = h.createTask(); await tick();
   assert.equal(h.posts().length, 1);
-  assert.deepEqual(h.posts()[0].body, {text: '耳机', url: '', quantity: 2, requirements: '黑色', source_platform: 'JD', images: []});
+  assert.deepEqual(h.posts()[0].body, {text: '耳机', url: '', quantity: 2, requirements: '黑色', source_platform: 'JD', images: [], conversation_mode:true});
   assert.equal(h.posts()[0].credentials, 'same-origin');
   assert.equal(h.posts()[0].redirect, 'error');
   send.resolve(reply(created));await Promise.all([first, second]);
   assert.equal(h.state.taskId, 'task-a');
-  assert.equal(h.state.view, 'task');
+  assert.equal(h.state.view, 'home');
 });
 
 test('lost create response retains the draft and locks repeated creation until explicitly resolved', async () => {
@@ -215,10 +216,10 @@ test('home uses the compact composer and keeps real settings reachable from reco
   const h = await harness();h.state.tasks = [demand()];h.render(true);
   assert.match(h.html(), /class="home-dock"/);
   assert.match(h.html(), /id="home-send" type="submit"/);
-  assert.match(h.html(), /data-action="history" aria-label="查看比价记录"/);
+  assert.match(h.html(), /data-action="sidebar" aria-label="打开任务侧栏"/);
   assert.doesNotMatch(h.html(), /class="task-card"|class="tabbar"|class="discovery"|最近比价|demo-keyboard|sample-demand/);
   assert.equal(h.state.draft.source_platform, 'AUTO');
-  h.actions.history();assert.match(h.html(), /data-action="me" aria-label="设置与权限"/);
+  h.actions.history();assert.match(h.html(), /class="drawer-profile" data-action="me"/);
   h.actions.me();assert.match(h.html(), /dealpilot:\/\/accessibility/);assert.match(h.html(), /dealpilot:\/\/settings/);
 });
 
@@ -256,14 +257,13 @@ test('Chinese composition disables sending without changing the pending text', a
   assert.equal(h.elements.get('home-send').disabled,false);assert.equal(input.value,'正在输入品牌');
 });
 
-test('first revealed policy keeps the price at the top until the user opts into following', async () => {
-  let mounted;
-  const controller={mount:config=>{mounted=config},suspend(){},forget(){}};
+test('streamed content follows only the outer conversation when the reader is at its end', async () => {
+  let mounted;const controller={mount:config=>{mounted=config},suspend(){},forget(){}};
   const h=await harness(undefined,{resultReveal:{create:()=>controller}});h.attach(demand());h.render(true);
-  const pane={scrollTop:0,scrollHeight:1600},key=mounted.activeKey;
-  mounted.onAppend(key,pane);assert.equal(pane.scrollTop,0);
-  const saved=h.state.conversations.get(h.state.taskId);assert.equal(saved.follow.get(key),false);assert.ok(saved.unseen.has(key));
-  saved.follow.set(key,true);mounted.onAppend(key,pane);assert.equal(pane.scrollTop,1600);
+  const chat={scrollTop:90,scrollHeight:1600},old=h.elements.get('app').querySelector;
+  h.elements.get('app').querySelector=q=>q==='.chat-scroll'?chat:old(q);
+  h.state.chatFollow=false;mounted.onAppend('source',{});assert.equal(chat.scrollTop,90);
+  h.state.chatFollow=true;mounted.onAppend('source',{});assert.equal(chat.scrollTop,1600);
 });
 
 test('a home image can be removed and the same original file selected again', async () => {
@@ -283,7 +283,7 @@ test('compact home retains all purchase settings in the real create request', as
   const h=await harness(request=>reply(request.url==='/api/tasks?archived=all'?[]:request.method==='POST'?demand():demand()));
   h.state.draft={text:'耳机',url:'https://item.jd.com/123.html',quantity:3,requirements:'黑色，降噪',source_platform:'TAOBAO_FAMILY'};
   await h.createTask();const body=h.posts()[0].body;
-  assert.deepEqual(JSON.parse(JSON.stringify(body)),{text:'耳机',url:'https://item.jd.com/123.html',quantity:3,requirements:'黑色，降噪',source_platform:'TAOBAO_FAMILY',images:[]});
+  assert.deepEqual(JSON.parse(JSON.stringify(body)),{text:'耳机',url:'https://item.jd.com/123.html',quantity:3,requirements:'黑色，降噪',source_platform:'TAOBAO_FAMILY',images:[],conversation_mode:true});
 });
 
 test('native readiness event updates the real settings labels without leaking secret fields', async () => {
@@ -371,12 +371,12 @@ test('typed full URLs obey the backend size limit without leaving an uncertain s
   assert.match(h.elements.get('toast-region').children.at(-1).textContent, /链接过长/);
 });
 
-test('Android back closes a sheet, then navigates task to records to home before yielding to the system', async () => {
-  const h = await harness();h.attach(demand());h.render(true);h.actions.link();
-  let consumed = 0;const back = () => h.windowEvents.get('dealpilot:back')({preventDefault() { consumed++; }});
-  assert.equal(h.elements.get('sheet').open, true);back();assert.equal(h.elements.get('sheet').open, false);assert.equal(h.state.view, 'task');
-  back();assert.equal(h.state.view, 'history');back();assert.equal(h.state.view, 'home');back();
-  assert.equal(consumed, 3);
+test('Android back closes a sheet and sidebar without leaving the active conversation', async () => {
+  const h=await harness();h.attach(demand());h.state.view='home';h.render(true);h.actions.link();
+  let consumed=0;const back=()=>h.windowEvents.get('dealpilot:back')({preventDefault(){consumed++;}});
+  back();assert.equal(h.elements.get('sheet').open,false);assert.equal(h.state.taskId,'task-a');
+  h.actions.sidebar();back();assert.equal(h.state.sidebar,false);assert.equal(h.state.view,'home');back();
+  assert.equal(consumed,2);assert.equal(h.state.taskId,'task-a');
 });
 
 test('actual repeated coupon is one detail card with no second raw-offer section or technical gap list', async () => {
@@ -467,7 +467,7 @@ test('deleting an active record first cancels it and then deletes the same task'
   h.attach(t);h.confirmDeleteTask();await h.deleteSaved('task');
   const mutations=h.requests.filter(r=>r.method!=='GET');assert.equal(mutations.length,2);
   assert.equal(mutations[0].url,'/api/tasks/task-a/control');assert.deepEqual(mutations[0].body,{action:'cancel'});
-  assert.equal(mutations[1].method,'DELETE');assert.equal(mutations[1].url,'/api/tasks/task-a');assert.equal(h.state.view,'history');
+  assert.equal(mutations[1].method,'DELETE');assert.equal(mutations[1].url,'/api/tasks/task-a');assert.equal(h.state.view,'home');assert.equal(h.state.sidebar,true);
 });
 
 test('deletion confirmation cannot remove a different task after selection changes', async () => {
@@ -496,7 +496,7 @@ test('late task snapshots cannot resurrect a record after confirmed deletion',as
 
 test('FAILED is a saved terminal result and cannot display a resume the runtime rejects',async()=>{
   const t={id:'task-a',status:'FAILED',context:{guided:{step:'blocked'}},input:{text:'耳机'}},h=await harness();h.attach(t);h.render(true);
-  assert.doesNotMatch(h.html(),/data-control="resume"|dealpilot:\/\/progress/);assert.match(h.html(),/回到首页重新发起比价/);
+  assert.doesNotMatch(h.html(),/data-control="resume"|dealpilot:\/\/progress/);assert.match(h.html(),/这一步未完成，已读取内容保留/);
 });
 
 test('old stop confirmation cannot cancel the newly opened task',async()=>{
@@ -519,4 +519,93 @@ test('partial screenshot deletion explains partial failure and retries only on a
   h.attach(t);h.confirmDeleteScreenshots(t.id,['screen-one.png','screen-two.png']);await h.deleteSaved('screenshots');
   assert.equal(attempts,1);assert.ok(h.elements.get('sheet').open);assert.match(h.elements.get('sheet').innerHTML,/部分文件未能删除/);assert.doesNotMatch(h.elements.get('sheet').innerHTML,/截图仍保留/);assert.equal(h.state.task.id,t.id);
   await h.actions['delete-screenshots']();assert.equal(attempts,2);assert.equal(h.state.deletion,null);assert.equal(h.state.task.id,t.id);
+});
+
+test('running conversation keeps the same composer and only shows compact status before results',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null,conversation:{messages:[{id:'u1',role:'user',content:'想买手机'}],pending:{request_id:'r1',text:'想买手机'}}};
+  const h=await harness();h.attach(t);h.state.view='home';h.render(true);
+  assert.match(h.html(),/chat-scroll scroll/);assert.match(h.html(),/id="demand"/);assert.match(h.html(),/豆包 · 理解需求/);
+  assert.match(h.html(),/data-control="pause" data-control-task="task-a"/);assert.match(h.html(),/data-action="confirm-cancel"/);
+  assert.doesNotMatch(h.html(),/conversation-head|按已读取内容更新|结果会逐项出现在这里|foot-action/);
+  h.actions['collapse-task']();assert.ok(h.state.collapsed.has(t.id));assert.match(h.html(),/aria-label="展开比价任务"/);
+  assert.equal(h.posts().length,0);assert.equal(h.state.task.status,'RUNNING');
+});
+
+test('in-progress follow-up sends one atomic message request and never creates another task directly',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null},send=deferred();
+  const h=await harness(r=>r.url.endsWith('/messages')?send.promise:reply(r.url.includes('?')?[t]:t));h.attach(t);h.state.view='home';h.state.draft.text='只要 256G';
+  const first=h.createTask(),duplicate=h.createTask();await tick();
+  assert.equal(h.posts().length,1);assert.equal(h.posts()[0].url,'/api/tasks/task-a/messages');assert.equal(h.posts()[0].body.text,'只要 256G');assert.ok(h.posts()[0].body.request_id);
+  assert.equal(h.state.draft.text,'只要 256G');assert.equal(h.primaryState().disabled,true);assert.match(h.html(),/data-action="confirm-cancel"/);
+  send.resolve(reply({task:{...t,revision:2,conversation:{messages:[{id:'u2',role:'user',content:'只要 256G'}],pending:{request_id:h.posts()[0].body.request_id}}}},202));
+  await Promise.all([first,duplicate]);assert.equal(h.state.view,'home');assert.equal(h.state.taskId,t.id);assert.equal(h.state.draft.text,'');
+});
+
+test('uncertain message retains text and locks duplicate submissions without losing task controls',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null};const h=await harness(r=>{if(r.url.endsWith('/messages'))throw Error('lost response');return reply(r.url.includes('?')?[t]:t)});
+  h.attach(t);h.state.draft.text='预算改成 3000';await h.createTask();await h.createTask();
+  assert.equal(h.posts().length,1);assert.equal(h.state.draft.text,'预算改成 3000');assert.ok(h.state.messageUncertain);
+  assert.match(h.html(),/data-action="resolve-message"/);assert.match(h.html(),/data-action="confirm-cancel"/);assert.equal(h.primaryState().disabled,true);
+});
+
+test('new-message assistant prose is escaped and separately opts into streaming',async()=>{
+  const t={...demand(),status:'PAUSED',conversation:{id:'conversation-1',messages:[{id:'a1',role:'assistant',content:'<img src=x onerror=alert(1)> 需要256G吗？'}]}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/data-reveal-key="reply"/);assert.match(h.html(),/&lt;img src=x/);assert.doesNotMatch(h.html(),/<img src=x/);
+  assert.match(h.html(),/data-control="resume" data-control-task="task-a"/);
+});
+
+test('selecting an older task does not redirect to its newer conversation task',async()=>{
+  const t={...demand(),status:'COMPLETED',conversation:{active_task_id:'task-new',messages:[]}};
+  const h=await harness(r=>reply(r.url.includes('?')?[t]:t));await h.selectTask(t.id);await h.refresh();
+  assert.equal(h.state.taskId,t.id);assert.ok(!h.requests.some(r=>r.url==='/api/tasks/task-new'));
+});
+
+test('explicit retry reuses the same message id and body after an uncertain response',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null};let attempts=0;
+  const h=await harness(r=>{if(r.url.endsWith('/messages')){if(++attempts===1)throw Error('lost');return reply({task:{...t,revision:2}})}return reply(r.url.includes('?')?[t]:t)});
+  h.attach(t);h.state.draft.text='改成白色';await h.createTask();const original=h.posts()[0].body;await h.actions['retry-message']();
+  assert.equal(h.posts().length,2);assert.deepEqual(h.posts()[1].body,original);assert.equal(h.state.messageUncertain,null);assert.equal(h.state.draft.text,'');
+});
+
+test('confirmed submit clears the matching composer DOM but preserves a newer edit',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null},send=deferred();
+  const h=await harness(r=>r.method==='POST'?send.promise:reply(r.url.includes('?')?[t]:t));h.state.draft.text='手机';h.render(true);h.elements.get('demand').value='手机';
+  const pending=h.createTask();await tick();h.state.draft.text='另一条尚未发送';h.elements.get('demand').value='另一条尚未发送';
+  send.resolve(reply(t));await pending;assert.equal(h.state.draft.text,'另一条尚未发送');assert.equal(h.elements.get('demand').value,'另一条尚未发送');
+});
+
+test('an answered follow-up still streams while shopping execution remains paused',async()=>{
+  const mounts=[];const controller={mount:c=>mounts.push(c),suspend(){},forget(){}};
+  const h=await harness(undefined,{resultReveal:{create:()=>controller}}),t={...demand(),status:'PAUSED',conversation:{id:'c1',decision:{intent:'answer'},messages:[{id:'a1',role:'assistant',content:'京豆需核实余额。'}]}};
+  h.attach(t);h.state.view='home';h.render(true);
+  const app=h.elements.get('app'),original=app.querySelectorAll;
+  app.querySelectorAll=q=>q==='.from-assistant'?[{dataset:{platformKey:'a1'}}]:original(q);
+  h.render(true);const replyMount=mounts.find(c=>c.paneSelector==='.from-assistant');assert.ok(replyMount);assert.notEqual(replyMount.paused,true);
+});
+
+test('refresh resolves an uncertain message by backend turn request_id without erasing a new draft',async()=>{
+  let t={...demand(),status:'RUNNING',manual_request:null};const h=await harness(r=>{if(r.url.endsWith('/messages'))throw Error('lost');return reply(r.url.includes('?')?[t]:t)});
+  h.attach(t);h.state.draft.text='改为256G';await h.createTask();const id=h.posts()[0].body.request_id;
+  t={...t,revision:2,conversation:{turns:[{id:'different-turn-id',request_id:id}],pending:null}};h.state.draft.text='尚未发送的另一条';
+  await h.actions['resolve-message']();assert.equal(h.state.messageUncertain,null);assert.equal(h.state.draft.text,'尚未发送的另一条');
+});
+
+test('comparison conclusion participates in the same full-result stream as amount and policies',async()=>{
+  const h=await harness();h.attach(structuredClone(quoteSourceFixture));const html=h.quotesView(h.state.task);
+  assert.match(html,/class="comparison-note" data-reveal-key="comparison" data-reveal-text=/);
+  assert.doesNotMatch(html,/<\/section><p class="comparison-note"/);
+});
+
+test('one composer primary switches send pause resume based on current input and task',async()=>{
+  const h=await harness();assert.equal(h.primaryState().disabled,true);assert.equal(h.primaryState().icon,'send');
+  h.state.draft.text='想买手机';assert.equal(h.primaryState().type,'submit');assert.equal(h.primaryState().disabled,false);
+  const t={...demand(),status:'RUNNING',manual_request:null};h.attach(t);h.state.draft.text='';h.state.view='home';h.render(true);
+  assert.equal(h.primaryState().control,'pause');assert.equal((h.html().match(/id="home-send"/g)||[]).length,1);
+  const dock=h.html().split('</form>')[0].split('<div class="home-tools"')[1];assert.doesNotMatch(dock,/data-action="edit-message"/);
+  const input=h.elements.get('demand');input.value='换为512G';h.documentEvents.get('input')({target:input});
+  assert.equal(h.primaryState().type,'submit');assert.equal(h.primaryState().control,undefined);assert.equal(h.elements.get('home-send').attributes['data-control'],undefined);
+  input.value='';h.documentEvents.get('input')({target:input});assert.equal(h.elements.get('home-send').attributes['data-control'],'pause');
+  h.state.task.status='PAUSED';h.render(true);assert.equal(h.primaryState().control,'resume');
+  h.state.task.status='COMPLETED';h.render(true);assert.equal(h.primaryState().disabled,true);
 });

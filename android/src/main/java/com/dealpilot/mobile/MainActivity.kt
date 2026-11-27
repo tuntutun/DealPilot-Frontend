@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -60,9 +61,12 @@ class MainActivity : Activity() {
     private var loadedUrl: String? = null
     private var pageFailed = false
     private var pendingTaskId: String? = null
+    private var savedWebState: Bundle? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingTaskId = NativeActionPolicy.taskId(intent?.getStringExtra(EXTRA_TASK_ID))
+            ?: NativeActionPolicy.taskId(savedInstanceState?.getString("pendingTaskId"))
+        savedWebState = savedInstanceState?.getBundle("workbenchState")
         window.setDecorFitsSystemWindows(false)
         window.statusBarColor = 0xFFF5F6F8.toInt()
         window.navigationBarColor = 0xFFF5F6F8.toInt()
@@ -191,6 +195,24 @@ class MainActivity : Activity() {
         MobileService.send(this)
         loadWorkbench()
     }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Keep the live document, task, streaming cursor, draft and scroll containers.
+        // WebView receives the new viewport and CSS reflows without navigating home.
+        web.requestLayout()
+        web.requestApplyInsets()
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::web.isInitialized && isWorkbenchUrl(web.url) && !pageFailed) {
+            val saved = Bundle()
+            if (web.saveState(saved) != null) {
+                saved.putString("localUrl", web.url)
+                outState.putBundle("workbenchState", saved)
+            }
+        }
+        pendingTaskId?.let { outState.putString("pendingTaskId", it) }
+        super.onSaveInstanceState(outState)
+    }
     private fun Int.dp() = (this * resources.displayMetrics.density).toInt()
     private fun isWorkbenchUrl(value: String?): Boolean = NativeActionPolicy.isLocalUrl(value, controller.url)
     private fun showStartupFailure() {
@@ -236,7 +258,16 @@ class MainActivity : Activity() {
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setCookie(url, "dp_mobile_session=${controller.token}; Path=/; HttpOnly; SameSite=Strict") { _ ->
                 CookieManager.getInstance().flush()
-                if (loadedUrl != url) { loadedUrl = url; web.loadUrl(url) }
+                if (!isDestroyed && loadedUrl != url) {
+                    loadedUrl = url
+                    val saved = savedWebState
+                    savedWebState = null
+                    // Only restore our authenticated origin. A restarted local server
+                    // may have a new port; never reuse an arbitrary saved URL.
+                    val restored = saved?.takeIf { NativeActionPolicy.isLocalUrl(it.getString("localUrl"), url) }
+                        ?.let { web.restoreState(it) }
+                    if (restored == null) web.loadUrl(url)
+                }
             }
             refreshState()
         } catch (failure: Exception) {
@@ -343,14 +374,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshState()
-        if (controller.bridge.owner == "AGENT") {
-            // The phone workbench shares the shop's foreground. Returning to
-            // it is a human takeover, unlike opening the PC workbench.
-            controller.bridge.owner = "PAUSED"
-            scope.launch {
-                runCatching { withContext(Dispatchers.IO) { controller.control("pause") } }
-                    .onSuccess { toast("已暂停任务并保留进度；继续后会返回购物 App") }
-            }
+        val returningTask = PhoneAccessibilityService.instance?.consumeShopReturn()
+        if (returningTask != null && controller.url != null) {
+            // Revoke phone input immediately, then persist through the Service so
+            // leaving this Activity again cannot cancel the pause request.
+            if (controller.bridge.ownerTask == returningTask && controller.bridge.owner == "AGENT")
+                controller.bridge.owner = "PAUSED"
+            MobileService.workbenchEntered(this, returningTask)
         }
     }
     @Deprecated("Use platform back dispatcher on Android 13 and later")
