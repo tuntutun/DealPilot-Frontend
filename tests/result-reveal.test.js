@@ -199,3 +199,15 @@ test('task pause freezes frontend output until real task resume while preserving
   assert.equal(model.advance('jd',100),null);assert.equal(model.visible('jd','amount'),shown);
   model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:false});model.advance('jd',100);assert.equal(model.visible('jd','amount'),'核价 ¥259.99');
 });
+
+test('unreached offer containers hide their borders and stay visible once their text begins',()=>{
+  const h=harness(),block=new Node({'data-reveal-block':''}),nextBlock=new Node({'data-reveal-block':''});
+  const next=new Node({'data-reveal-key':'later','data-reveal-text':'下一项优惠'},'下一项优惠');
+  h.panes.jd.groups.set('[data-reveal-key][data-reveal-text]',[h.nodes.jd,next]);
+  block.groups.set('[data-reveal-key][data-reveal-text]',[h.nodes.jd]);nextBlock.groups.set('[data-reveal-key][data-reveal-text]',[next]);
+  h.panes.jd.groups.set('[data-reveal-block]',[block,nextBlock]);
+  h.mount();assert.equal(block.hidden,true);assert.equal(nextBlock.hidden,true);
+  h.advance(34);assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,true);
+  h.mount();assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,true);
+  h.reveal.showAll();assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,false);h.reveal.destroy();
+});

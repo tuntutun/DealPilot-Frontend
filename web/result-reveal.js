@@ -157,6 +157,11 @@
           node.classList.toggle('is-revealing', cursor);
           if (cursor) activeCursor = true;
         }
+        // Suppress unreached paragraph containers as well as empty text, so
+        // borders, tinted notes and separators appear with their first word.
+        for (const block of page.pane.querySelectorAll('[data-reveal-block]')) {
+          block.hidden = ![...block.querySelectorAll('[data-reveal-key][data-reveal-text]')].some(node => node.textContent.trim());
+        }
         page.pane.scrollTop = before;
         if (notify && changed) mounted.onAppend?.(key, page.pane);
       }
