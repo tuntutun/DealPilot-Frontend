@@ -44,12 +44,12 @@ test('pause, platform switches and repeated snapshots keep independent positions
   assert.equal(model.visible('tb', 'one'), '淘');
 });
 
-test('a restored session resumes once without storing the policy text', () => {
+test('a restored session shows an already started result in full without storing its text', () => {
   const model = Reveal.createModel(); model.sync('jd', [policy()]); model.advance('jd', 2); model.pause('jd');
   const snapshot = JSON.parse(JSON.stringify(model.serialize()));
-  assert.doesNotMatch(JSON.stringify(snapshot), /259|积分|one/);
+  assert.doesNotMatch(JSON.stringify(snapshot), /积分|259\.99|one|"count"|"paused"/);
   const restored = Reveal.createModel(snapshot); restored.sync('jd', [policy()]);
-  assert.equal(restored.visible('jd', 'one'), '积分'); assert.equal(restored.status('jd').paused, true);
+  assert.equal(restored.visible('jd', 'one'), policy().text); assert.equal(restored.status('jd').paused, false);
   restored.showAll('jd');
   const again = Reveal.createModel(restored.serialize()); again.sync('jd', [policy()]);
   assert.equal(again.visible('jd', 'one'), policy().text); assert.equal(again.status('jd').pending, false);
@@ -60,7 +60,9 @@ test('corrected facts replace obsolete text in full and never interpolate number
   model.sync('jd', [policy('积分可抵25.99元')]);
   assert.equal(model.visible('jd', 'one'), '积分可抵25.99元');
   const restored = Reveal.createModel(model.serialize()); restored.sync('jd', [policy('积分可抵2.59元')]);
-  assert.equal(restored.visible('jd', 'one'), '积分可抵2.59元');
+  assert.equal(restored.visible('jd', 'one'), '');
+  assert.equal(restored.advance('jd', 4).text, '积分可抵');
+  assert.equal(restored.advance('jd').text, '积分可抵2.59元');
 });
 
 test('cancellation stops presentation while retaining full results; direct-full is local', () => {
@@ -72,10 +74,13 @@ test('cancellation stops presentation while retaining full results; direct-full 
   assert.equal(record.visible('jd', 'one'), policy().text);
 });
 
-test('reduced motion and direct-full preferences also apply to newly received paragraphs', () => {
+test('showing a snapshot in full does not skip a later unseen paragraph', () => {
   const model = Reveal.createModel(); model.sync('jd', [policy()], {reducedMotion: true});
   assert.equal(model.visible('jd', 'one'), policy().text);
   model.showAll('jd'); model.sync('jd', [policy(), policy('新增条件', 'two')]);
+  assert.equal(model.visible('jd', 'two'), '');
+  assert.equal(model.advance('jd').text, '新');
+  model.sync('jd', [policy(), policy('新增条件', 'two')], {reducedMotion:true});
   assert.equal(model.visible('jd', 'two'), '新增条件');
   model.sync('jd', [policy('另一条', 'three')]); assert.equal(model.status('jd').total, 1);
 });
@@ -102,7 +107,7 @@ class Node extends Target {
   querySelectorAll(selector) { return this.groups.get(selector) || []; }
   contains() { return true; }
 }
-function harness({reduced = false, storage: providedStorage} = {}) {
+function harness({reduced = false, storage: providedStorage, localStorage, sessionStorage, useDefaultStorage = false} = {}) {
   let now = 0, next = 1;
   const timers = new Map();
   const clock = {setTimeout(fn, delay) { const id = next++; timers.set(id, {fn, at: now + delay}); return id; }, clearTimeout(id) {timers.delete(id);} };
@@ -117,6 +122,7 @@ function harness({reduced = false, storage: providedStorage} = {}) {
   }
   const document = new Target(), window = new Target(), motion = new Target();
   document.hidden = false; motion.matches = reduced; window.matchMedia = () => motion;
+  window.localStorage = localStorage; window.sessionStorage = sessionStorage;
   const saved = new Map(), storage = providedStorage || {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)};
   const nodes = {jd: new Node({'data-reveal-key': 'one', 'data-reveal-text': '积分可抵259.99元'}, '积分可抵259.99元'),
     tb: new Node({'data-reveal-key': 'two', 'data-reveal-text': '淘宝优惠'}, '淘宝优惠')};
@@ -126,18 +132,19 @@ function harness({reduced = false, storage: providedStorage} = {}) {
   const container = new Node(), controls = new Node(), toggle = new Node(), all = new Node(), label = new Node();
   controls.matches.set('[data-reveal-action="toggle"]', toggle); controls.matches.set('[data-reveal-action="all"]', all); controls.matches.set('[data-reveal-label]', label);
   container.matches.set('[data-reveal-controls]', controls); container.groups.set('.platform-result', Object.values(panes));
-  const updates = [], reveal = Reveal.create({window, document, storage, clock});
-  const mount = (activeKey = 'jd', stopped = false) => reveal.mount({taskId: 'task-1', container, activeKey, stopped, onAppend: key => updates.push(key)});
+  const updates = [], reveal = Reveal.create({window, document, ...(useDefaultStorage ? {} : {storage}), clock});
+  const mount = (activeKey = 'jd', stopped = false, taskId = 'task-1', extra = {}) => reveal.mount({taskId, container, activeKey, stopped, onAppend: key => updates.push(key), ...extra});
   return {reveal, mount, nodes, panes, container, controls, toggle, all, label, document, window, motion, storage, timers, advance, updates};
 }
 
-test('controller advances only active platform, preserves scroll, and never replays on mount', () => {
+test('polling preserves the active stream and switching platform settles it without replay', () => {
   const h = harness(); h.mount(); assert.equal(h.nodes.jd.textContent, ''); assert.equal(h.controls.hidden, false);
   h.advance(68); assert.equal(h.nodes.jd.textContent, '积分'); assert.equal(h.nodes.tb.textContent, '');
+  h.mount(); assert.equal(h.nodes.jd.textContent, '积分'); h.advance(34); assert.equal(h.nodes.jd.textContent, '积分可');
   assert.equal(h.panes.jd.scrollTop, 83); h.mount('tb'); h.advance(34);
-  assert.equal(h.nodes.tb.textContent, '淘'); assert.equal(h.nodes.jd.textContent, '积分');
-  h.mount('jd'); assert.equal(h.nodes.jd.textContent, '积分'); h.advance(34); assert.equal(h.nodes.jd.textContent, '积分可');
-  assert.deepEqual(h.updates, ['jd', 'jd', 'tb', 'jd']); h.reveal.destroy(); assert.equal(h.timers.size, 0);
+  assert.equal(h.nodes.tb.textContent, '淘'); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.mount('jd'); assert.equal(h.nodes.jd.textContent, policy().text); h.advance(34); assert.equal(h.nodes.tb.textContent, '淘宝优惠');
+  assert.deepEqual(h.updates, ['jd', 'jd', 'jd', 'tb']); h.reveal.destroy(); assert.equal(h.timers.size, 0);
 });
 
 test('pause and direct-full controls do not run task actions or alter other platforms', () => {
@@ -149,19 +156,19 @@ test('pause and direct-full controls do not run task actions or alter other plat
   h.reveal.destroy();
 });
 
-test('hidden tabs, back-forward cache and route suspension stop timers without losing the cursor', () => {
+test('hidden tabs, back-forward cache and route suspension retain full received text', () => {
   const h = harness(); h.mount(); h.advance(34);
-  h.document.hidden = true; h.document.emit('visibilitychange'); h.advance(5000); assert.equal(h.nodes.jd.textContent, '积');
-  h.document.hidden = false; h.document.emit('visibilitychange'); h.advance(34); assert.equal(h.nodes.jd.textContent, '积分');
-  h.window.emit('pagehide'); h.advance(5000); assert.equal(h.nodes.jd.textContent, '积分');
-  h.window.emit('pageshow'); h.advance(34); assert.equal(h.nodes.jd.textContent, '积分可');
-  h.reveal.suspend(); h.advance(5000); assert.equal(h.nodes.jd.textContent, '积分可');
-  h.mount(); h.advance(34); assert.equal(h.nodes.jd.textContent, '积分可抵'); h.reveal.destroy();
+  h.document.hidden = true; h.document.emit('visibilitychange'); h.advance(5000); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.document.hidden = false; h.document.emit('visibilitychange'); h.advance(34); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.window.emit('pagehide'); h.advance(5000); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.window.emit('pageshow'); h.advance(34); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.reveal.suspend(); h.advance(5000); assert.equal(h.nodes.jd.textContent, policy().text);
+  h.mount(); h.advance(34); assert.equal(h.nodes.jd.textContent, policy().text); h.reveal.destroy();
 });
 
-test('refresh restores presentation progress and deleting a task forgets its display state', () => {
+test('refresh renders received results in full and deleting a task forgets its display state', () => {
   const first = harness(); first.mount(); first.advance(68); first.reveal.destroy();
-  const second = harness({storage: first.storage}); second.mount(); assert.equal(second.nodes.jd.textContent, '积分');
+  const second = harness({storage: first.storage}); second.mount(); assert.equal(second.nodes.jd.textContent, policy().text);
   second.reveal.forget('task-1'); second.mount(); assert.equal(second.nodes.jd.textContent, ''); second.reveal.destroy();
 });
 
@@ -193,11 +200,12 @@ test('only policy prose opts into reveal; restrictions and task controls stay in
   const controls = Results.renderRevealControls(); assert.match(controls, /data-reveal-action="toggle"/); assert.doesNotMatch(controls, /data-action=|data-control=|data-guided=/);
 });
 
-test('task pause freezes frontend output until real task resume while preserving decimals',()=>{
+test('task pause leaves already received results streaming independently',()=>{
   const model=Reveal.createModel();model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}]);model.advance('jd',2);
-  const shown=model.visible('jd','amount');model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:true});
-  assert.equal(model.advance('jd',100),null);assert.equal(model.visible('jd','amount'),shown);
-  model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:false});model.advance('jd',100);assert.equal(model.visible('jd','amount'),'核价 ¥259.99');
+  model.sync('jd',[{key:'amount',text:'核价 ¥259.99'}],{paused:true});
+  assert.equal(model.status('jd').paused,false);
+  assert.equal(model.advance('jd').text,'核价 ');assert.equal(model.advance('jd').text,'核价 ¥259.99');
+  const h=harness();h.mount('jd',false,'task-1',{paused:true});h.advance(68);assert.equal(h.nodes.jd.textContent,'积分');h.reveal.destroy();
 });
 
 test('unreached offer containers hide their borders and stay visible once their text begins',()=>{
@@ -210,4 +218,99 @@ test('unreached offer containers hide their borders and stay visible once their 
   h.advance(34);assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,true);
   h.mount();assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,true);
   h.reveal.showAll();assert.equal(block.hidden,false);assert.equal(nextBlock.hidden,false);h.reveal.destroy();
+});
+
+const memoryStorage = () => {
+  const saved = new Map();
+  return {getItem:key => saved.get(key), setItem:(key,value) => saved.set(key,value)};
+};
+
+test('the first displayed unit persists immediately so an abrupt App restart never replays it', () => {
+  const localStorage = memoryStorage();
+  const first = harness({localStorage, sessionStorage:memoryStorage(), useDefaultStorage:true});
+  first.mount(); first.advance(34); assert.equal(first.nodes.jd.textContent, '积');
+  // No destroy, pagehide or debounced save: the operating system killed the App.
+  const restarted = harness({localStorage, sessionStorage:memoryStorage(), useDefaultStorage:true});
+  restarted.mount(); assert.equal(restarted.nodes.jd.textContent, policy().text);
+  assert.equal(restarted.nodes.tb.textContent, '淘宝优惠');
+  assert.doesNotMatch(localStorage.getItem('dealpilot:result-display:v1'), /积分|259\.99|淘宝优惠/);
+  first.reveal.destroy(); restarted.reveal.destroy();
+});
+
+test('old session cursor snapshots migrate to full display without replaying a partial prefix', () => {
+  const old = Reveal.createModel(); old.sync('jd', [policy()]); old.advance('jd');
+  const snapshot = old.serialize(), marker = snapshot.pages[0].segments[0];
+  delete marker.seen; delete marker.received; marker.count = 1; snapshot.pages[0].paused = true;
+  const sessionStorage = memoryStorage(), localStorage = memoryStorage();
+  sessionStorage.setItem('dealpilot:result-display:v1', JSON.stringify({tasks:[{id:'task-1',state:snapshot}]}));
+  const h = harness({localStorage, sessionStorage, useDefaultStorage:true});
+  h.mount(); assert.equal(h.nodes.jd.textContent, policy().text);
+  assert.equal(h.controls.hidden, true); h.reveal.destroy();
+  assert.ok(localStorage.getItem('dealpilot:result-display:v1'));
+});
+
+test('returning after route or task changes shows the old snapshot immediately and streams only new paragraphs', () => {
+  const h = harness(); h.mount(); h.advance(34); h.reveal.suspend();
+  const next = new Node({'data-reveal-key':'later', 'data-reveal-text':'新增国补1500元'}, '新增国补1500元');
+  h.panes.jd.groups.set('[data-reveal-key][data-reveal-text]', [h.nodes.jd, next]);
+  h.mount(); assert.equal(h.nodes.jd.textContent, policy().text); assert.equal(next.textContent, '');
+  h.advance(34); assert.equal(next.textContent, '新');
+  h.mount('jd', false, 'task-2'); assert.equal(h.nodes.jd.textContent, '');
+  h.advance(34); assert.equal(h.nodes.jd.textContent, '积');
+  h.mount('jd', false, 'task-1'); assert.equal(h.nodes.jd.textContent, policy().text);
+  assert.equal(next.textContent, '新增国补1500元'); h.reveal.destroy();
+});
+
+test('newly appended sentences stream in this visit but all received text is complete after restart', () => {
+  const original = '积分可抵259.99元。', full = original + '京豆另抵5元。';
+  const model = Reveal.createModel(); model.sync('jd', [policy(original)]); model.showAll('jd');
+  model.sync('jd', [policy(full)]); assert.equal(model.visible('jd','one'), original);
+  model.sync('jd', [policy(full)]);assert.equal(model.visible('jd','one'), original);
+  assert.equal(model.advance('jd').text, original + '京');
+  const after = Reveal.createModel(model.serialize()); after.sync('jd', [policy(full)]);
+  assert.equal(after.visible('jd','one'), full);
+  const newer = full + '不可叠加其他优惠。'; after.sync('jd', [policy(newer)]);
+  assert.equal(after.visible('jd','one'), full);
+  const restart = Reveal.createModel(after.serialize()); restart.sync('jd', [policy(newer)]);
+  assert.equal(restart.visible('jd','one'), newer);
+  assert.equal(after.advance('jd').text, full + '不');
+});
+
+test('updates to an unreached paragraph still receive their first reveal', () => {
+  const model = Reveal.createModel(); model.sync('jd', [policy('旧说明')]);
+  model.sync('jd', [policy('新优惠说明')]); assert.equal(model.visible('jd','one'), '');
+  assert.equal(model.advance('jd').text, '新');
+});
+
+test('reordering and temporarily omitting observed paragraphs does not replay them', () => {
+  const model = Reveal.createModel(); model.sync('jd', [policy(), policy('国补1500元','subsidy')]); model.showAll('jd');
+  model.sync('jd', []);
+  const restored = Reveal.createModel(model.serialize()); restored.sync('jd', [policy('国补1500元','subsidy'), policy()]);
+  assert.equal(restored.visible('jd','one'), policy().text);
+  assert.equal(restored.visible('jd','subsidy'), '国补1500元'); assert.equal(restored.status('jd').pending, false);
+});
+
+test('older tasks keep their once-only markers after more than twenty newer tasks', () => {
+  const storage = memoryStorage(), h = harness({storage});
+  for (let index=0; index<25; index++) {h.mount('jd',false,'task-'+index); h.advance(34);}
+  h.reveal.destroy();
+  const restarted = harness({storage}); restarted.mount('jd',false,'task-0');
+  assert.equal(restarted.nodes.jd.textContent, policy().text);
+  restarted.reveal.forget('task-0'); restarted.reveal.destroy();
+  const deleted = harness({storage}); deleted.mount('jd',false,'task-0');
+  assert.equal(deleted.nodes.jd.textContent, ''); deleted.reveal.destroy();
+});
+
+test('all received paragraphs survive a restart before any animation frame', () => {
+  const storage=memoryStorage(),first=harness({storage});first.mount();assert.equal(first.nodes.jd.textContent,'');
+  const again=harness({storage});again.mount();assert.equal(again.nodes.jd.textContent,policy().text);assert.equal(again.nodes.tb.textContent,'淘宝优惠');
+  first.reveal.destroy();again.reveal.destroy();
+});
+
+test('opening existing history skips only that snapshot, allowing later new results to stream',()=>{
+  const h=harness();h.mount('jd',false,'history-task',{completeExisting:true});
+  assert.equal(h.nodes.jd.textContent,policy().text);assert.equal(h.nodes.tb.textContent,'淘宝优惠');
+  const next=new Node({'data-reveal-key':'new','data-reveal-text':'新增优惠'},'新增优惠');
+  h.panes.jd.groups.set('[data-reveal-key][data-reveal-text]',[h.nodes.jd,next]);
+  h.mount('jd',false,'history-task');assert.equal(next.textContent,'');h.advance(34);assert.equal(next.textContent,'新');h.reveal.destroy();
 });

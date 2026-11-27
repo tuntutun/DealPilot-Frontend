@@ -56,7 +56,7 @@ async function harness(handler, options = {}) {
       return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
     }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
     PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'),
-    HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, addEventListener: (name, fn) => windowEvents.set(name, fn)};
+    HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, sessionStorage:options.sessionStorage, addEventListener: (name, fn) => windowEvents.set(name, fn)};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
@@ -608,4 +608,117 @@ test('one composer primary switches send pause resume based on current input and
   input.value='';h.documentEvents.get('input')({target:input});assert.equal(h.elements.get('home-send').attributes['data-control'],'pause');
   h.state.task.status='PAUSED';h.render(true);assert.equal(h.primaryState().control,'resume');
   h.state.task.status='COMPLETED';h.render(true);assert.equal(h.primaryState().disabled,true);
+});
+
+test('offer failure and screenshots awaiting recognition remain visible without a cart quote',async()=>{
+  for(const guide of [{step:'cart_select',offer_status:'unopened',offer_evidence:[],offer_coverage_note:'已保存 0 张优惠截图'}, {step:'offers_wait',offer_status:'pending',offer_evidence:[{ref:'a'.repeat(32)}]}, {step:'offers_wait',offer_status:'partial',offer_evidence:[{ref:'b'.repeat(32)}]}]){
+    const t={...demand(),phase:'CART',context:{guided:guide},manual_request:{type:'guided_shop',id:'offer-wait',buttons:[]}},h=await harness();h.attach(t);h.render(true);
+    assert.match(h.html(),/chat-offer-notice/);assert.match(h.html(),guide.offer_status==='pending'?/优惠截图已保存，正在识别/:guide.offer_evidence.length?/优惠尚未读全/:/优惠尚未读取/);
+    assert.match(h.html(),/task-conversation/);assert.doesNotMatch(h.html(),/已核实购物车价/);
+  }
+});
+
+test('empty home has no redundant top plus; existing conversations offer a named new-chat action',async()=>{
+  const h=await harness();h.render(true);assert.doesNotMatch(h.html().split('</header>')[0],/data-action="new-chat"/);
+  h.attach(demand());h.render(true);assert.match(h.html().split('</header>')[0],/>新对话</);
+});
+
+test('new chat pauses the unfinished task and preserves its draft when returning',async()=>{
+  let t={...demand(),status:'RUNNING',manual_request:null};
+  const h=await harness(r=>{if(r.method==='POST'){assert.equal(r.body.action,'pause');t={...t,status:'PAUSED',revision:2};return reply(t);}return reply(r.url.includes('?')?[t]:t)});
+  h.attach(t);h.state.draft.text='只要黑色';await h.actions['new-chat']();
+  assert.equal(h.posts().length,1);assert.equal(h.state.task,null);assert.equal(h.state.draft.text,'');
+  await h.selectTask(t.id);assert.equal(h.state.draft.text,'只要黑色');assert.equal(h.state.task.status,'PAUSED');
+});
+
+test('new chat stays on the old task if pause cannot be confirmed',async()=>{
+  const t={...demand(),status:'RUNNING',manual_request:null},h=await harness(r=>r.method==='POST'?reply({error:'unavailable'},503):reply(r.url.includes('?')?[t]:t));
+  h.attach(t);h.state.draft.text='保留草稿';await h.actions['new-chat']();assert.equal(h.state.taskId,t.id);assert.equal(h.state.draft.text,'保留草稿');
+});
+
+test('batch selection and confirmation do not delete until confirmed, and only selected tasks are removed',async()=>{
+  const tasks=new Map(['a','b','c'].map(id=>[id,{id,status:'COMPLETED',revision:1,input:{text:id},context:{}}]));
+  const h=await harness(r=>{const id=r.url.split('/')[3];if(r.method==='DELETE'){tasks.delete(id);return reply({deleted_task_id:id});}return reply(r.url.includes('?')?[...tasks.values()]:tasks.get(id));});
+  h.state.tasks=[...tasks.values()];h.state.sidebar=true;h.actions['batch-mode']();h.state.batchSelection=new Set(['a','c']);h.actions['confirm-batch-delete']();
+  assert.equal(h.requests.filter(r=>r.method!=='GET').length,0);assert.match(h.elements.get('sheet').innerHTML,/删除所选 2 项任务/);
+  await h.actions['delete-batch']();assert.deepEqual(h.requests.filter(r=>r.method==='DELETE').map(r=>r.url),['/api/tasks/a','/api/tasks/c']);assert.deepEqual([...tasks.keys()],['b']);assert.equal(h.state.batchSelection.size,0);
+});
+
+test('batch deletion cancels paused and running tasks, never deletes one whose stop failed',async()=>{
+  const tasks=new Map([['a',{id:'a',status:'PAUSED',revision:1,context:{}}],['b',{id:'b',status:'RUNNING',revision:1,context:{}}]]);
+  const h=await harness(r=>{const id=r.url.split('/')[3];if(r.method==='POST'){if(id==='b')return reply({error:'busy',detail:'正在停止'},409);const t={...tasks.get(id),status:'CANCELLED'};tasks.set(id,t);return reply(t);}if(r.method==='DELETE'){tasks.delete(id);return reply({deleted_task_id:id});}return reply(r.url.includes('?')?[...tasks.values()]:tasks.get(id));});
+  h.state.tasks=[...tasks.values()];h.state.batchSelection=new Set(['a','b']);h.actions['confirm-batch-delete']();await h.actions['delete-batch']();
+  assert.deepEqual(h.posts().map(r=>r.body.action),['cancel','cancel']);assert.deepEqual(h.requests.filter(r=>r.method==='DELETE').map(r=>r.url),['/api/tasks/a']);assert.deepEqual([...h.state.batchSelection],['b']);assert.match(h.elements.get('sheet').innerHTML,/已删除 1 项/);
+});
+
+test('batch failures keep only failed records selected and ignore repeated confirmation while pending',async()=>{
+  const wait=deferred(),tasks=[{id:'a',status:'COMPLETED',context:{}},{id:'b',status:'COMPLETED',context:{}}];let first=true;
+  const h=await harness(r=>{if(r.method==='DELETE'&&r.url.endsWith('/a')){if(first){first=false;return wait.promise;}throw Error('unexpected repeat');}if(r.method==='DELETE')return reply({error:'deletion_incomplete',detail:'文件正在使用'},409);return reply(r.url.includes('?')?tasks:tasks.find(t=>r.url.endsWith('/'+t.id)));});
+  h.state.tasks=tasks;h.state.batchSelection=new Set(['a','b']);h.actions['confirm-batch-delete']();const deleting=h.actions['delete-batch']();await tick();await h.actions['delete-batch']();wait.resolve(reply({deleted_task_id:'a'}));await deleting;
+  assert.equal(h.requests.filter(r=>r.method==='DELETE').length,2);assert.deepEqual([...h.state.batchSelection],['b']);assert.ok(h.state.deletedTaskIds.has('a'));assert.ok(!h.state.tasks.some(t=>t.id==='a'));
+});
+
+test('select all stays within the visible archive filter',async()=>{
+  const h=await harness();h.state.tasks=[{id:'a',status:'COMPLETED'},{id:'b',status:'COMPLETED',archived_at:'now'}];h.actions['batch-mode']();h.actions['batch-all']();assert.deepEqual([...h.state.batchSelection],['a']);h.actions['show-archived']();assert.equal(h.state.batchSelection.size,0);h.actions['batch-all']();assert.deepEqual([...h.state.batchSelection],['b']);
+});
+
+test('a late conversation-follow response cannot reopen a task deleted by the batch',async()=>{
+  const next=deferred(),a={...demand('a'),status:'COMPLETED',conversation:{active_task_id:'b'}},b={...demand('b'),status:'COMPLETED'};
+  const tasks=new Map([['a',a],['b',b]]);let hold=true;
+  const h=await harness(r=>{const id=r.url.split('/')[3];if(r.method==='DELETE'){tasks.delete(id);return reply({deleted_task_id:id});}if(r.url==='/api/tasks/b'&&hold){hold=false;return next.promise;}return reply(r.url.includes('?')?[...tasks.values()]:tasks.get(id));});
+  h.attach(a);h.state.tasks=[a,b];h.state.followConversation='a';const refreshing=h.refresh();await tick();
+  h.state.batchSelection=new Set(['b']);h.actions['confirm-batch-delete']();await h.actions['delete-batch']();
+  next.resolve(reply(b));await refreshing;assert.equal(h.state.taskId,'a');assert.equal(h.state.task.id,'a');assert.ok(!h.state.tasks.some(t=>t.id==='b'));
+});
+
+test('a late successful message clears only its saved draft after switching tasks',async()=>{
+  const sent=deferred(),a={...demand('a'),status:'PAUSED'},b={...demand('b'),status:'PAUSED'},tasks=[a,b];
+  const h=await harness(r=>r.url.endsWith('/messages')?sent.promise:reply(r.url.includes('?')?tasks:tasks.find(t=>r.url.endsWith('/'+t.id))));
+  h.attach(a);h.state.tasks=tasks;h.state.draft.text='已发送的补充';h.render(true);const pending=h.createTask();await tick();
+  await h.selectTask('b');h.state.draft.text='B 的新草稿';h.elements.get('demand').value='B 的新草稿';
+  sent.resolve(reply({task:{...a,revision:2}}));await pending;
+  assert.equal(h.state.draft.text,'B 的新草稿');assert.equal(h.elements.get('demand').value,'B 的新草稿');
+  await h.selectTask('a');assert.equal(h.state.draft.text,'');assert.equal(h.elements.get('demand').value,'');
+  await h.selectTask('b');assert.equal(h.state.draft.text,'B 的新草稿');
+});
+
+test('a late failed message for a deleted task cannot lock sending in the surviving task',async()=>{
+  const sent=deferred(),second=deferred(),a={...demand('a'),status:'COMPLETED'},b={...demand('b'),status:'PAUSED'},tasks=new Map([['a',a],['b',b]]);
+  const h=await harness(r=>{const id=r.url.split('/')[3];if(r.url.endsWith('/messages'))return id==='a'?sent.promise:second.promise;if(r.method==='DELETE'){tasks.delete(id);return reply({deleted_task_id:id});}return reply(r.url.includes('?')?[...tasks.values()]:tasks.get(id));});
+  h.attach(a);h.state.tasks=[a,b];h.state.draft.text='A 的新消息';const sending=h.createTask();await tick();await h.selectTask('b');
+  h.state.batchSelection=new Set(['a']);h.actions['confirm-batch-delete']();await h.actions['delete-batch']();
+  h.state.draft.text='B 的消息';const sendingB=h.createTask();await tick();
+  sent.reject(Error('late disconnect'));await sending;assert.equal(h.state.messageUncertain,null);assert.equal(h.state.messagePending.task_id,'b');assert.equal(h.state.taskId,'b');
+  second.resolve(reply({task:b}));await sendingB;assert.equal(h.posts().filter(r=>r.url==='/api/tasks/b/messages').length,1);assert.equal(h.state.messagePending,null);
+});
+
+test('restoring a saved active-task draft does not erase it during initial task selection',async()=>{
+  const t={...demand(),status:'PAUSED'},saved=new Map([['dealpilot:chat-ui:v1',JSON.stringify({taskId:t.id,draft:{text:'恢复后继续编辑',url:'',quantity:1},scroll:42})]]);
+  const h=await harness(r=>reply(r.url.includes('?')?[t]:t),{sessionStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}});
+  assert.equal(h.state.taskId,t.id);assert.equal(h.state.draft.text,'恢复后继续编辑');assert.equal(h.elements.get('demand').value,'恢复后继续编辑');
+});
+
+test('the unsubmitted home draft is independent of task drafts when browsing history',async()=>{
+  const t={...demand('history'),status:'COMPLETED'},h=await harness(r=>reply(r.url.includes('?')?[t]:t));
+  h.state.draft.text='首页尚未提交的商品';h.render(true);await h.selectTask(t.id);assert.equal(h.state.draft.text,'');
+  h.state.draft.text='历史任务的追问';await h.actions['new-chat']();assert.equal(h.state.taskId,null);assert.equal(h.state.draft.text,'首页尚未提交的商品');
+  assert.equal(h.elements.get('demand').value,'首页尚未提交的商品');await h.selectTask(t.id);assert.equal(h.state.draft.text,'历史任务的追问');
+});
+
+test('opening existing history completes only that snapshot while a newly created task streams',async()=>{
+  const mounts=[],controller={mount:c=>mounts.push(c),suspend(){},forget(){}};
+  const old={...demand('old'),status:'COMPLETED'},fresh=demand('fresh');
+  const h=await harness(r=>reply(r.method==='POST'?fresh:r.url.includes('?')?[old]:r.url.endsWith('/fresh')?fresh:old),{resultReveal:{create:()=>controller}});
+  await h.selectTask('old');assert.ok(mounts.some(c=>c.taskId==='old'&&c.completeExisting===true));
+  mounts.length=0;h.render(true);assert.ok(mounts.some(c=>c.taskId==='old'&&c.completeExisting===false));
+  await h.actions['new-chat']();h.state.draft.text='创建新任务';mounts.length=0;await h.createTask();
+  assert.ok(mounts.some(c=>c.taskId==='fresh'));assert.ok(mounts.filter(c=>c.taskId==='fresh').every(c=>!c.completeExisting));
+});
+
+test('deleting one task retains reveal markers shared by a surviving conversation task',async()=>{
+  const forgotten=[],controller={mount(){},suspend(){},forget:id=>forgotten.push(id)};
+  const tasks=new Map(['a','b'].map(id=>[id,{...demand(id),status:'COMPLETED',conversation:{id:'shared'}}]));
+  const h=await harness(r=>{const id=r.url.split('/')[3];if(r.method==='DELETE'){tasks.delete(id);return reply({deleted_task_id:id});}return reply(r.url.includes('?')?[...tasks.values()]:tasks.get(id));},{resultReveal:{create:()=>controller}});
+  h.state.tasks=[...tasks.values()];h.state.batchSelection=new Set(['a']);h.actions['confirm-batch-delete']();await h.actions['delete-batch']();
+  assert.ok(forgotten.includes('a'));assert.ok(!forgotten.includes('shared'));
 });
