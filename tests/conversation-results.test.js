@@ -48,3 +48,64 @@ test('cart promotions and reward observations retain decimals, minimums and conf
   assert.equal(rows.length,6);assert.match(html,/259\.99元起/);assert.match(html,/国补15%/);assert.match(html,/满300减50/);assert.match(html,/满500减50/);
   assert.doesNotMatch(html,/25999元|已到账/);
 });
+
+test('policy source is shown once instead of repeating each extracted condition',()=>{
+  const original='返京豆；订单完成后最高可返324京豆；以实际返豆为准';
+  const value={benefits:[{fact_id:'beans',benefit_type:'points',source_text:original,condition:'订单完成后最高可返324京豆',reward:{direction:'earned',quantity:324,unit:'京豆',quantity_basis:'up_to'}}]};
+  const html=Results.renderPolicies(value);
+  assert.equal((html.match(/class="policy-condition"/g)||[]).length,1);
+  assert.match(html,/订单完成后最高可返324京豆/);
+});
+test('reordered member offer layouts collapse and retain an untouched original',()=>{
+  const originals=['PLUS会员 ¥99/年，享无限免邮 ¥50 本单再省','PLUS会员 ¥99/年，享无限免邮 本单再省¥50','PLUS会员 ¥50 ¥99/年，享无限免邮 本单再省','PLUS会员 ¥50 本单再省 ¥99/年，享无限免邮'];
+  const value={observation_source:{offer_issues:originals.map(text=>({text}))}},before=JSON.stringify(value);
+  const rows=Results.observedRows(value);assert.equal(rows.length,1);assert.equal(rows[0].text,originals[0]);assert.equal(JSON.stringify(value),before);
+});
+test('repeated reward reading with split OCR whitespace is hidden behind its full verified source',()=>{
+  const source='返京豆；订单完成后最高可返324京豆。特殊渠道订单不参与购物返豆。';
+  const html=Results.renderPolicies({benefits:[{fact_id:'beans',benefit_type:'points',source_text:source,condition:source}],observation_source:{offer_issues:[{text:'返京豆订单完成后最高可返 324京豆。特殊；渠道订单不参与购物返豆。'}]}});
+  assert.doesNotMatch(html,/class="observation-row"/);assert.match(html,/324京豆/);
+});
+test('a longer unverified offer must retain conditions missing from the verified fragment',()=>{
+  const value={offer_ledger:[{fact_id:'pay',kind:'PAYMENT',source_text:'支付立减¥140',verification:'image_verified',evidence_refs:['a'.repeat(32)]}],observation_source:{offer_issues:[{text:'京东联名卡；支付立减¥140；仅限新用户开通'}]}};
+  const html=Results.renderPolicies(value);assert.match(html,/仅限新用户开通/);assert.match(html,/识别原文 · 待核实/);
+});
+test('dedup keeps decimals, numeric roles, negative terms, state conflicts and cart scope separate',()=>{
+  const entries=['积分可抵259.99元','积分可抵25999元','满 300 减 50','满 50 减 300','以下优惠可叠加','以下优惠不可叠加','满300减50；仅新用户','满300减50；仅会员'].map(text=>({text}));
+  entries.push({text:'京豆100',state:'CLAIMABLE'},{text:'京豆100',state:'EXPIRED'});
+  const value={observation_source:{offer_issues:entries},cart_promotions:{items:[{text:'满 300 减 50'}]}};
+  const rows=Results.observedRows(value);assert.equal(rows.length,11);
+  assert.equal(rows.filter(r=>r.scope==='购物车优惠').length,1);
+});
+
+test('dedup does not reassign values between labels or splice different threshold clauses',()=>{
+  for(const texts of [
+    ['满500减50；满300减30','满300，减50'],
+    ['非会员可用，优惠50元','会员可用，优惠50元'],
+    ['京豆：100；积分：200','京豆：200；积分：100'],
+    ['京豆：返100；天猫积分：抵200','天猫积分：返100；京豆：抵200'],
+    ['积分抵扣：259.99；满减：50','积分抵扣：50；满减：259.99'],
+    ['PLUS会员 年费¥99，本单再省50元','PLUS会员 年费，本单再省¥9950元']
+  ])assert.equal(Results.observedRows({observation_source:{offer_issues:texts.map(text=>({text}))}}).length,2,texts.join(' / '));
+});
+test('same original from separate facts is displayed once but changed amounts are kept',()=>{
+  const row={kind:'PAYMENT',source_text:'支付立减¥140',amount_minor:14000,verification:'image_verified',evidence_refs:['a'.repeat(32)]};
+  assert.equal(Results.policies({offer_ledger:[{...row,fact_id:'a'},{...row,fact_id:'b'}]}).length,1);
+  const rows=Results.observedRows({observation_source:{offer_issues:[{...row,shop:'A'},{...row,shop:'B'}]}});
+  assert.equal(rows.length,2);assert.equal(new Set(rows.map(row=>row.key)).size,2);
+});
+test('new observations inserted above an old offer keep its reveal identity stable',()=>{
+  const rows=texts=>Results.observedRows({observation_source:{offer_issues:texts.map(text=>({text}))}});
+  const before=rows(['优惠50元']),after=rows(['国补500元','优惠50元']);
+  assert.equal(before[0].key,after.find(row=>row.text==='优惠50元').key);
+});
+test('separate offers never exchange a threshold, reward direction or membership clause',()=>{
+  for(const texts of [
+    ['满300，减50；满500，减30','满300，减30'],
+    ['会员，满300减50；新客，满500减50','新客，满300减50；会员，满500减50']
+  ])assert.equal(Results.observedRows({observation_source:{offer_issues:texts.map(text=>({text}))}}).length,2);
+  for(const entries of [
+    [{text:'满300减50',condition:'仅新用户'},{text:'满300减50',condition:'仅会员'}],
+    [{text:'京豆100',benefit_type:'points'},{text:'京豆100',benefit_type:'coin_redemption'}]
+  ])assert.equal(Results.observedRows({observation_source:{offer_issues:entries}}).length,2);
+});
