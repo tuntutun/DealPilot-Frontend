@@ -37,20 +37,44 @@
   }
   function createModel(snapshot) {
     const pages = new Map();
-    const restored = new Map(Array.isArray(snapshot?.pages) ? snapshot.pages.slice(0, 8).filter(page =>
+    const restored = new Map(Array.isArray(snapshot?.pages) ? snapshot.pages.filter(page =>
       typeof page?.key === 'string' && page.key.length <= 200).map(page => [page.key, page]) : []);
     function get(key) {
       if (!pages.has(key)) {
-        const saved = restored.get(key);
-        pages.set(key, {key, paused: saved?.paused === true, skip: saved?.skip === true, stopped: false,
-          order: [], segments: new Map(), saved: new Map(Array.isArray(saved?.segments) ? saved.segments.slice(0, 500)
-            .filter(item => typeof item?.id === 'string' && typeof item?.source === 'string').map(item => [item.id, item]) : [])});
+        const saved = restored.get(key), seen = new Map();
+        for (const item of Array.isArray(saved?.segments) ? saved.segments : []) {
+          // Read old cursor snapshots as seen markers, never replay their prefix.
+          if (typeof item?.id === 'string' && typeof item?.source === 'string' &&
+              (item.received === true || item.seen === true || item.count > 0 || saved.skip === true)) {
+            const marker = {id:item.id, source:item.source, seen:true};
+            if (Number.isSafeInteger(item.length) && item.length >= 0) marker.length = item.length;
+            seen.set(item.id + '|' + item.source, marker);
+          }
+        }
+        pages.set(key, {key, paused:false, stopped:false, order:[], segments:new Map(), seen, received:new Map(seen)});
       }
       return pages.get(key);
     }
+    function remember(page, id, record, force = false) {
+      if (!force && record.count <= record.unseenAfter) return false;
+      const marker = {id:fingerprint(id), source:fingerprint(record.full), length:record.units.length, seen:true};
+      const key = marker.id + '|' + marker.source, first = !page.seen.has(key);
+      page.seen.set(key, marker);
+      return first;
+    }
+    function seenPrefix(page, id, units) {
+      const hash = fingerprint(id);
+      let length = 0;
+      for (const marker of page.seen.values()) {
+        if (marker.id === hash && marker.length > length && marker.length < units.length &&
+            fingerprint(units.slice(0, marker.length).join('')) === marker.source) length = marker.length;
+      }
+      return length;
+    }
     function sync(key, input, options = {}) {
       const page = get(key), existed = page.order.length > 0;
-      page.stopped = options.stopped === true;page.externallyPaused=options.paused===true;
+      // Shopping execution pause is unrelated to presenting already received text.
+      page.stopped = options.stopped === true;
       page.order = [];
       for (const item of input) {
         const id = String(item.key), full = String(item.text ?? '');
@@ -58,48 +82,61 @@
         page.order.push(id);
         let record = page.segments.get(id);
         if (!record || record.full !== full) {
-          const units = splitDisplayUnits(full), signature = fingerprint(full), saved = page.saved.get(fingerprint(id));
-          // A changed fact replaces its old sentence immediately. Never animate
-          // a correction through stale or partially changed numerical claims.
-          const corrected = !!record || !!saved && saved.source !== signature;
-          const count = corrected || page.skip || options.reducedMotion || page.stopped && !existed
-            ? units.length : saved?.source === signature && Number.isSafeInteger(saved.count)
-              ? Math.max(0, Math.min(units.length, saved.count)) : 0;
-          record = {full, units, count}; page.segments.set(id, record);
+          const units = splitDisplayUnits(full), seen = page.seen.has(fingerprint(id) + '|' + fingerprint(full));
+          // Append only a genuinely new suffix. Changed facts (including decimal
+          // corrections) replace their old version atomically in this live view.
+          const append = record && record.units.every((unit,index) => units[index] === unit);
+          const corrected = !!record && record.count > 0 && !append;
+          const prefix = seenPrefix(page, id, units);
+          const count = seen || corrected || options.reducedMotion || page.stopped && !existed
+            ? units.length : append ? record.count : prefix;
+          // A known prefix is not evidence that a newly appended sentence has
+          // appeared. Mark this version only once its first new unit is visible.
+          record = {full, units, count, unseenAfter:prefix};page.segments.set(id, record);
         }
-        if (options.reducedMotion || page.skip) record.count = record.units.length;
+        if (options.reducedMotion) record.count = record.units.length;
+        if (record.count > 0) remember(page, id, record);
+        // Receipt is persisted separately from this live view's reveal cursor.
+        // After a restart all received text is existing history, even if the
+        // process ended before the first animation frame or pagehide callback.
+        const marker = {id:fingerprint(id), source:fingerprint(full), length:record.units.length, received:true};
+        page.received.set(marker.id + '|' + marker.source, marker);
       }
       return status(key);
     }
     function status(key) {
       const page = get(key), records = page.order.map(id => page.segments.get(id));
       const pending = records.some(record => record.count < record.units.length);
-      return {paused: page.paused||page.externallyPaused, stopped: page.stopped, pending, complete: !pending,
-        total: records.length, completed: records.filter(record => record.count === record.units.length).length};
+      return {paused:page.paused, stopped:page.stopped, pending, complete:!pending,
+        total:records.length, completed:records.filter(record => record.count === record.units.length).length};
     }
     function advance(key, steps = 1) {
       const page = get(key);
-      if (page.paused || page.externallyPaused || page.stopped) return null;
-      const id = page.order.find(id => { const item = page.segments.get(id); return item.count < item.units.length; });
+      if (page.paused || page.stopped) return null;
+      const id = page.order.find(id => {const item=page.segments.get(id);return item.count < item.units.length;});
       if (id === undefined) return null;
       const record = page.segments.get(id), count = Number.isFinite(steps) ? Math.max(0, Math.floor(steps)) : 0;
       if (!count) return null;
       record.count = Math.min(record.units.length, record.count + count);
-      return {key: id, text: record.units.slice(0, record.count).join(''), boundary: record.count === record.units.length};
+      const first = remember(page,id,record);
+      return {key:id, text:record.units.slice(0,record.count).join(''), boundary:record.count===record.units.length, first};
     }
-    function visible(key, id) { const record = get(key).segments.get(id); return record ? record.units.slice(0, record.count).join('') : ''; }
-    function pause(key) { get(key).paused = true; }
-    function resume(key) { const page = get(key); if (!page.stopped) page.paused = false; }
+    function visible(key,id) {const record=get(key).segments.get(id);return record?record.units.slice(0,record.count).join(''):'';}
+    function pause(key) {get(key).paused=true;}
+    function resume(key) {const page=get(key);if(!page.stopped)page.paused=false;}
     function showAll(key) {
-      const page = get(key); page.skip = true; page.paused = false;
-      for (const id of page.order) { const record = page.segments.get(id); record.count = record.units.length; }
+      const page=get(key);page.paused=false;
+      // Settle only this snapshot. A later unseen paragraph still gets one reveal.
+      for (const id of page.order) {const record=page.segments.get(id);record.count=record.units.length;remember(page,id,record,true);}
     }
     function serialize() {
-      return {pages: [...pages.values()].map(page => ({key: page.key, paused: page.paused, skip: page.skip,
-        segments: page.order.map(id => {const record = page.segments.get(id); return {
-          id: fingerprint(id), source: fingerprint(record.full), count: record.count};})}))};
+      // Keep markers for temporarily removed/reordered paragraphs too, without
+      // persisting their text, numbers, or partial cursor.
+      const saved = new Map(restored);
+      for(const page of pages.values()) saved.set(page.key,{key:page.key,segments:[...page.received.values()]});
+      return {pages:[...saved.values()]};
     }
-    return {sync, status, advance, visible, pause, resume, showAll, serialize};
+    return {sync,status,advance,visible,pause,resume,showAll,serialize};
   }
 
   function create(options = {}) {
@@ -107,14 +144,15 @@
     const delay = options.delay ?? 34, storageKey = options.storageKey || 'dealpilot:result-display:v1';
     const clock = options.clock || {setTimeout: (...args) => setTimeout(...args), clearTimeout: value => clearTimeout(value)};
     let storage = options.storage;
-    if (storage === undefined) { try { storage = win?.sessionStorage; } catch { storage = null; } }
+    if (storage === undefined) { try { storage = win?.localStorage; } catch {}
+      if (!storage) { try { storage = win?.sessionStorage; } catch { storage = null; } } }
     const cached = new Map(), models = new Map(), bound = new WeakSet();
     let mounted = null, timer = null, saveTimer = null, epoch = 0, destroyed = false, pageHidden = false;
     let motion;
     try { motion = win?.matchMedia?.('(prefers-reduced-motion: reduce)'); } catch {}
     try {
-      const saved = JSON.parse(storage?.getItem(storageKey) || 'null');
-      if (Array.isArray(saved?.tasks)) for (const task of saved.tasks.slice(-20)) {
+      const saved = JSON.parse(storage?.getItem(storageKey) || win?.sessionStorage?.getItem(storageKey) || 'null');
+      if (Array.isArray(saved?.tasks)) for (const task of saved.tasks) {
         if (typeof task?.id === 'string' && task.id.length <= 200) cached.set(task.id, task.state);
       }
     } catch {}
@@ -123,7 +161,6 @@
       if (saveTimer !== null) clock.clearTimeout(saveTimer);
       saveTimer = null;
       for (const [id, value] of models) { cached.delete(id); cached.set(id, value.serialize()); }
-      while (cached.size > 20) { const id = cached.keys().next().value; cached.delete(id); if (mounted?.taskId !== id) models.delete(id); }
       try { storage?.setItem(storageKey, JSON.stringify({tasks: [...cached].map(([id, state]) => ({id, state}))})); } catch {}
     }
     function saveSoon() { if (saveTimer === null) saveTimer = clock.setTimeout(save, 800); }
@@ -179,14 +216,15 @@
         timer = null;
         if (ticket !== epoch || !runnable()) return;
         const change = model(mounted.taskId).advance(mounted.activeKey);
-        if (change) { paint(true); saveSoon(); }
+        if (change) { paint(true); if(change.first)save();else saveSoon(); }
         schedule(change?.boundary ? 180 : delay);
       }, wait);
     }
     function mount(config) {
       if (destroyed || !config?.taskId || !config.container) return;
       cancelTick();
-      if (mounted && mounted.taskId !== config.taskId) save();
+      if (mounted && mounted.taskId !== config.taskId) finishMounted();
+      else if(mounted && config.activeKey && mounted.activeKey !== config.activeKey) finishMounted(false);
       const panes = new Map(), value = model(config.taskId);
       for (const pane of config.container.querySelectorAll(config.paneSelector || '.platform-result')) {
         const key = pane.getAttribute('data-platform-key');
@@ -197,7 +235,8 @@
           if (nodes.has(id)) continue;
           nodes.set(id, node); segments.push({key: id, text: node.getAttribute('data-reveal-text')});
         }
-        value.sync(key, segments, {paused:config.paused, stopped: config.stopped, reducedMotion: motion?.matches === true||config.completeInactive===true&&key!==config.activeKey});
+        value.sync(key, segments, {stopped: config.stopped, reducedMotion: motion?.matches === true||config.completeInactive===true&&key!==config.activeKey});
+        if (config.completeExisting === true) value.showAll(key);
         panes.set(key, {pane, nodes});
       }
       mounted = {...config, activeKey: config.activeKey || panes.keys().next().value, panes};
@@ -211,7 +250,7 @@
           else if (button.getAttribute('data-reveal-action') === 'toggle') toggle();
         });
       }
-      paint(); saveSoon(); schedule();
+      paint(); save(); schedule();
     }
     function toggle() {
       if (!mounted) return;
@@ -225,11 +264,16 @@
       if (!mounted) return;
       cancelTick(); model(mounted.taskId).showAll(mounted.activeKey); paint(true); save();
     }
-    function suspend() { cancelTick(); save(); mounted = null; }
+    function finishMounted(all = true) {
+      if(!mounted)return;const value=model(mounted.taskId);
+      for(const key of mounted.panes.keys())if(all||key===mounted.activeKey)value.showAll(key);
+      paint();save();
+    }
+    function suspend() { cancelTick(); finishMounted(); save(); mounted = null; }
     function forget(id) { if (mounted?.taskId === id) { cancelTick(); mounted = null; } models.delete(id); cached.delete(id); save(); }
-    function visibility() { cancelTick(); if (doc?.hidden) save(); else schedule(); }
-    function hide() { pageHidden = true; cancelTick(); save(); }
-    function show() { pageHidden = false; schedule(); }
+    function visibility() { cancelTick(); if (doc?.hidden) finishMounted(); else {paint();schedule();} }
+    function hide() { pageHidden = true; cancelTick(); finishMounted(); save(); }
+    function show() { pageHidden = false; paint();schedule(); }
     function reduced() {
       cancelTick();
       if (motion?.matches && mounted) {
