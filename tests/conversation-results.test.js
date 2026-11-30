@@ -154,3 +154,56 @@ test('unverified cart observations and nonstacking rules retain their own labele
   assert.match(restrictions,/<h4>使用限制<\/h4>/);assert.match(restrictions,/以下优惠不可叠加使用/);
   assert.doesNotMatch(restrictions,/购物车显示已优惠50元/);
 });
+
+test('repeated dated discount cards from scrolled captures keep one source block and all disagreement notes',()=>{
+  const source='¥500；立减优惠；无使用门槛；有效期至2026.12.16 23:59；已享优惠';
+  const raw={kind:'DIRECT_DISCOUNT',amount_minor:50000,threshold_minor:0,source_text:source,
+    condition:'无使用门槛，有效期至2026.12.16 23:59',scope:'ITEM',state:'AUTO_APPLIED',applied:'APPLIED',
+    verification:'image_verified',evidence_ref:'later',application:'applied',application_basis:'detail_display'};
+  const value={offer_ledger:[{...raw,fact_id:'discount'}],observation_source:{offer_candidates:[
+    {...raw,source_text:'¥500 店铺优惠 已享优惠 立减优惠 无使用门槛 有效期至2026.12.16 23:59',condition:null,
+      scope:'SHOP',verification:undefined,evidence_ref:'first',source_fragments:['¥500','店铺优惠','已享优惠','立减优惠','无使用门槛','有效期至2026.12.16 23:59']},
+    {...raw,source_text:'¥500 立减优惠 无使用门槛 有效期至2026.12.16 23:59',scope:'SHOP',verification:undefined,evidence_ref:'middle'},
+    {...raw,source_text:'¥500 立减优惠 已享优惠',condition:'部分条款文字被截断无法完整识别',verification:undefined,evidence_ref:'later',source_fragments:['¥500','立减优惠','已享优惠']},
+  ]}};
+  const before=JSON.stringify(value),html=Results.renderPolicies(value);
+  assert.equal((html.match(/class="policy-row/g)||[]).length,1);
+  assert.doesNotMatch(html,/class="observation-row"/);
+  assert.match(html,/适用范围有不同记录：商品 \/ 店铺，待核实/);
+  assert.match(html,/补充原文：店铺优惠/);assert.match(html,/部分条款文字被截断无法完整识别/);
+  assert.ok(html.includes(source));assert.equal(JSON.stringify(value),before);
+  assert.doesNotMatch(html,/已计入购物车金额/);
+});
+
+test('dated promotion matching never drops changed conditions, dates, amounts or shops',()=>{
+  const raw={kind:'DIRECT_DISCOUNT',amount_minor:50000,threshold_minor:0,scope:'ITEM',shop:'店铺 A',
+    source_text:'¥500；立减优惠；无使用门槛；有效期至2026.12.16 23:59；已享优惠',
+    condition:'无使用门槛，有效期至2026.12.16 23:59',verification:'image_verified',evidence_ref:'verified'};
+  const candidate={...raw,scope:'SHOP',source_text:'¥500 店铺优惠 已享优惠 立减优惠 无使用门槛 有效期至2026.12.16 23:59',evidence_ref:'other',verification:undefined};
+  const variants=[
+    {...candidate,source_text:candidate.source_text+' 仅限新用户',condition:'仅限新用户'},
+    {...candidate,source_text:candidate.source_text.replace('2026.12.16','2026.12.18'),condition:'有效期至2026.12.18 23:59'},
+    {...candidate,source_text:candidate.source_text.replace('¥500','¥50'),amount_minor:5000},
+    {...candidate,shop:'店铺 B'},
+    {...candidate,source_text:candidate.source_text+' 以下优惠不可叠加使用',condition:'以下优惠不可叠加使用'},
+  ];
+  for(const next of variants){
+    const html=Results.renderPolicies({offer_ledger:[raw],observation_source:{offer_candidates:[next]}});
+    assert.match(html,/class="observation-row"/,next.source_text+' '+next.shop);
+    assert.ok(html.includes(next.source_text));
+  }
+});
+
+test('a shared-evidence coupon OCR spelling variant does not become a second offer or change its numbers',()=>{
+  const text='¥500 满5000元减500元家电数码消费券';
+  const value={observation_source:{offer_candidates:[{source_text:text,evidence_ref:'same',condition:'满5000元'}],
+    offer_issues:[{text:'満5000元减500元家电教码消费券',source:'ocr',ref:'same'}]}};
+  const before=JSON.stringify(value),html=Results.renderPolicies(value);
+  assert.equal((html.match(/class="observation-row"/g)||[]).length,1);
+  assert.ok(html.includes(text));assert.equal(JSON.stringify(value),before);
+  for(const issue of [
+    {text:'満5000元减5000元家电教码消费券',source:'ocr',ref:'same'},
+    {text:'満5000元减500元家电教码消费券',source:'ocr',ref:'unrelated'},
+    {text:'満5000元减500元家电数码消费券不可叠加',source:'ocr',ref:'same'},
+  ])assert.equal((Results.renderPolicies({...value,observation_source:{...value.observation_source,offer_issues:[issue]}}).match(/class="observation-row"/g)||[]).length,2);
+});

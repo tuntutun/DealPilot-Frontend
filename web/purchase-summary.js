@@ -296,6 +296,17 @@
     for(const value of candidates){
       const row=object(value),source=text(row.source_text),names=topics(source),refs=refsFor(row);
       if(!names.length||!source||!refs.length||known.some(benefit=>canonical(benefit.source)===canonical(source)))continue;
+      // Recovery can leave a generic quantity gap after a later saved frame
+      // verifies the same earned reward. Close only that gap: an included-price
+      // caption or redemption question is not answered by a future points award.
+      const quantityGap=source.match(/^(天猫积分|积分|京豆|淘金币)奖励数值待核$/);
+      if(row.reason==='reward_observed_unconfirmed'&&quantityGap){
+        const matching=known.filter(benefit=>benefit.raw.verification==='image_verified'&&
+          benefit.raw.reward?.direction==='earned'&&!benefit.redemption&&benefit.quantity!==null&&
+          [benefit.unit,benefit.program].includes(quantityGap[1])&&benefit.evidenceRefs.some(ref=>refs.includes(ref)));
+        const identities=new Set(matching.map(benefit=>JSON.stringify([benefit.program||benefit.unit,benefit.quantity,benefit.raw.reward?.quantity_basis])));
+        if(identities.size===1)continue;
+      }
       const key=canonical(source),existing=seen.get(key);
       if(existing){existing.raw.evidence_refs=[...new Set([...refsFor(existing.raw),...refs])];continue;}
       const item={topics:names,raw:{...row,evidence_refs:refs},message:'页面提到'+names.join('、')+'，具体数量和使用方式尚未核实。'};

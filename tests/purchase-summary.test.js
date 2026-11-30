@@ -1,6 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {render, benefits, renderBenefits, offerRows, renderOffers, offerRules, rewardReview, offerCapture} = require('../web/purchase-summary');
+
+test('a verified earned quantity resolves its old recovery gap without resolving redemption or crediting',()=>{
+  const reward={fact_id:'points',benefit_type:'points',source_text:'天猫积分；购买预计可得749积分',verification:'image_verified',evidence_refs:['first','later'],
+    reward:{direction:'earned',quantity:749,unit:'积分',program:'天猫积分',quantity_basis:'estimated',status:'conditional'}};
+  const gap={field:'offer_evidence',reason:'reward_observed_unconfirmed',source_text:'积分奖励数值待核',evidence_ref:'first'};
+  const included={kind:'included_benefits',source_text:'当前券后价已计入积分、淘金币等权益',evidence_ref:'first'};
+  const value={platform:'TAOBAO_FAMILY',benefits:[reward],missing_information:[gap],offer_rules:[included]},before=JSON.stringify(value);
+  const review=rewardReview(value);
+  assert.equal(review.rows.length,1);assert.equal(review.rows[0].raw.source_text,included.source_text);
+  assert.deepEqual(review.missing,[]);assert.equal(JSON.stringify(value),before);
+  const html=renderBenefits(value);assert.match(html,/预计 749 天猫积分/);assert.match(html,/满足条件后获得/);assert.doesNotMatch(html,/已到账/);
+  for(const change of [
+    {benefits:[{...reward,verification:'image_observed'}]},
+    {benefits:[{...reward,evidence_refs:['other']}]},
+    {benefits:[{...reward,reward:{...reward.reward,quantity:null}}]},
+    {benefits:[{...reward,reward:{...reward.reward,direction:'redemption'}}]},
+    {benefits:[reward,{...reward,fact_id:'conflict',reward:{...reward.reward,quantity:700}}]},
+    {missing_information:[{...gap,source_text:'积分抵扣金额待核'}]},
+  ])assert.equal(rewardReview({...value,offer_rules:[],...change}).rows.length,1);
+});
 test('verified baseline stays visible when reward details are missing', () => {
   const html=render({baseline:{label:'按当前选择购买',status:'verified',amount_minor:599900,evidence_ref:'cart',product:'手机'},
     benefits:[{text:'预计599积分'}],missing_information:[{field:'积分条件',blocks_cart_quote:false}]});
