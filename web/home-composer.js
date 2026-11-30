@@ -6,7 +6,7 @@
 })(typeof globalThis === 'object' ? globalThis : this, function (root) {
   'use strict';
   const document = root.document, bound = new WeakSet();
-  let frame = null, baseline = 0, composing = false, mounted = null, compositionChanged = () => {};
+  let frame = null, baseline = 0, baselineWidth = 0, composing = false, mounted = null, compositionChanged = () => {};
 
   function visibleViewport(viewport, innerHeight) {
     const unzoomed = viewport && Math.abs((viewport.scale || 1) - 1) < .01;
@@ -41,7 +41,11 @@
     fitInput(node, viewport.height);
     document.documentElement.style.setProperty('--home-visible-height', viewport.height + 'px');
     document.documentElement.style.setProperty('--home-viewport-top', viewport.top + 'px');
-    if (document.activeElement !== node) baseline = Math.max(baseline, viewport.height);
+    // Rotation and split-screen resizing change the available height without
+    // an IME. Do not compare the new layout against the old portrait baseline.
+    const width = Math.round(root.innerWidth || document.documentElement.clientWidth || 0);
+    if (width && width !== baselineWidth) { baseline = viewport.height; baselineWidth = width; }
+    baseline = Math.max(baseline, viewport.height);
     page.classList.toggle('keyboard-open', document.activeElement === node && baseline - viewport.height > 100);
   }
   function schedule() {

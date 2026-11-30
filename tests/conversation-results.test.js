@@ -119,3 +119,38 @@ test('source display ignores paraphrased extractor fields but retains new origin
   const changed=Results.renderPolicies({observation_source:{offer_candidates:[...cards,{source_text:'PLUS会员 ¥99/年，享无限免邮 ¥50 本单再省，仅限新用户'}]}});
   assert.match(changed,/仅限新用户/);
 });
+
+test('result hierarchy keeps cart deductions separate from detail-page savings and rewards',()=>{
+  const verified={verification:'image_verified',evidence_refs:['a'.repeat(32)],kind:'DIRECT_DISCOUNT'};
+  const value={offer_ledger:[
+    {...verified,fact_id:'cart',source_text:'购物车已优惠200元',application:'applied',application_basis:'cart'},
+    {...verified,fact_id:'detail',source_text:'商品页限时立减100元',application:'applied',application_basis:'detail_display'},
+    {...verified,fact_id:'member',source_text:'会员专享50元券',state:'MEMBER_ONLY'},
+    {...verified,fact_id:'unverified',source_text:'国家补贴最高1500元',application_basis:'cart',verification:'image_observed'},
+  ],benefits:[
+    {...verified,fact_id:'reward',benefit_type:'points',source_text:'订单完成后返100京豆',reward:{direction:'earned',quantity:100,unit:'京豆',quantity_basis:'estimated'}},
+    {...verified,fact_id:'redemption',benefit_type:'coin_redemption',source_text:'积分可抵259.99元',reward:{direction:'redemption'}},
+  ]};
+  const before=JSON.stringify(value),rows=Results.policies(value),html=Results.renderPolicies(value);
+  const group=id=>html.match(new RegExp('<section class="policy-group policy-group-'+id+'"[\\s\\S]*?<\\/section>'))?.[0]||'';
+  assert.match(group('cart-applied'),/购物车已优惠200元/);
+  assert.doesNotMatch(group('cart-applied'),/商品页限时立减|最高1500元|会员专享|返100京豆|259\.99/);
+  assert.match(group('detail-applied'),/商品页限时立减100元/);
+  assert.match(group('unconfirmed'),/会员专享50元券/);assert.match(group('unconfirmed'),/国家补贴最高1500元/);
+  assert.match(group('benefits'),/订单完成后返100京豆/);assert.match(group('benefits'),/积分可抵259\.99元/);
+  assert.match(group('benefits'),/到账情况待核实/);assert.match(group('benefits'),/抵扣条件待核实/);
+  for(const row of rows)assert.ok(html.includes('data-reveal-key="'+encodeURIComponent(row.key)+':0"'));
+  assert.equal(JSON.stringify(value),before);
+});
+
+test('unverified cart observations and nonstacking rules retain their own labeled sections',()=>{
+  const value={cart_promotions:{discount_summary:[{text:'购物车显示已优惠50元'}]},
+    offer_rules:[{kind:'non_stackable',scope:'section',source_text:'以下优惠不可叠加使用',verification:'image_observed',evidence_refs:['a'.repeat(32)]}]};
+  const html=Results.renderPolicies(value);
+  assert.doesNotMatch(html,/class="policy-group policy-group-cart-applied"/);
+  assert.match(html,/<h4>观测到的优惠原文<\/h4>/);
+  assert.match(html,/购物车原文 · 待核实/);assert.match(html,/计入状态待核实/);
+  const restrictions=html.match(/<section class="offer-rules conversation-rules"[\s\S]*?<\/section>/)?.[0]||'';
+  assert.match(restrictions,/<h4>使用限制<\/h4>/);assert.match(restrictions,/以下优惠不可叠加使用/);
+  assert.doesNotMatch(restrictions,/购物车显示已优惠50元/);
+});

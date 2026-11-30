@@ -381,12 +381,30 @@
       return !covering.length||covering.some(other=>covering.some(candidate=>!sourceCovers(candidate.raw,other.raw)&&!sourceCovers(other.raw,candidate.raw)));
     });
     const visibleExtra=sourceBlocks(rows,extra,rules);
-    const restrictions = rules.length ? `<section class="offer-rules conversation-rules" aria-label="重要使用限制">${rules.map((row,index) => `<div class="offer-rule" data-ui-key="rule:${key(row.summary)}:${index}"><p class="offer-rule-text">${row.supported ? '' : '待核实：'}${esc(row.summary)}</p>${row.detail ? `<p class="offer-rule-context">${esc(row.detail)}</p>` : ''}${row.raw?.source_text&&row.raw.source_text!==row.summary?`<p class="offer-rule-context">原文：${esc(row.raw.source_text)}</p>`:''}${renderReadingNotes(row)}</div>`).join('')}</section>` : '';
+    const restrictions = rules.length ? `<section class="offer-rules conversation-rules" data-ui-key="offer-restrictions" aria-label="重要使用限制"><div class="benefits-heading"><h4>使用限制</h4><span>${rules.length} 项</span></div>${rules.map((row,index) => `<div class="offer-rule" data-ui-key="rule:${key(row.summary)}:${index}"><p class="offer-rule-text">${row.supported ? '' : '待核实：'}${esc(row.summary)}</p>${row.detail ? `<p class="offer-rule-context">${esc(row.detail)}</p>` : ''}${row.raw?.source_text&&row.raw.source_text!==row.summary?`<p class="offer-rule-context">原文：${esc(row.raw.source_text)}</p>`:''}${renderReadingNotes(row)}</div>`).join('')}</section>` : '';
 
-    const policyRows = rows.length ? `<section class="conversation-policies benefits-preview" aria-label="已读取的优惠政策"><div class="benefits-heading"><h4>优惠与权益</h4><span>${rows.length} 项</span></div>${rows.map(row => `<article class="policy-row policy-${row.kind}" data-ui-key="${key(row.key)}"><div class="offer-top"><span class="offer-title">${esc(row.title)}</span><span class="policy-status">${esc(row.status)}</span></div>${[row.original,...row.terms.filter(term=>!coversText(row.original,term))].filter(Boolean).map((term,index) => `<p class="policy-condition" data-ui-key="term:${index}" data-reveal-key="${key(row.key)}:${index}" data-reveal-text="${esc(term)}">${esc(term)}</p>`).join('')}${renderReadingNotes(row)}</article>`).join('')}</section>` : '';
-    const observations=visibleExtra.length?`<section class="observed-offers" aria-label="其他已读取优惠原文"><div class="benefits-heading"><h4>${rows.length?'其他优惠原文':'优惠原文'}</h4><span>${visibleExtra.length} 项</span></div><p class="conversation-capture-note">保留读取原文，适用条件待核实；不从购物车合计再次扣减。</p>${visibleExtra.map(row=>`<article class="observation-row" data-ui-key="raw:${key(row.key)}"><span class="small">${esc(row.scope)} · ${esc(row.status)}</span><p class="policy-condition" data-reveal-key="raw:${key(row.key)}" data-reveal-text="${esc(row.text)}">${esc(row.text)}</p>${renderReadingNotes(row)}</article>`).join('')}</section>`:'';
-    return restrictions + policyRows + observations + pending + captureNote;
+    // Group only the final presentation. A product-page discount, a future
+    // reward and an unverified observation do not establish a cart deduction.
+    const groups = [
+      {id:'cart-applied', title:'已计入购物车金额', note:'已包含在平台合计中，不再次扣减。',
+        accepts:row=>row.kind==='applied'&&row.status==='已含在合计中'},
+      {id:'detail-applied', title:'商品页已享', note:'商品详情页显示的已享优惠；购物车计入情况以核价依据为准。',
+        accepts:row=>row.kind==='applied'&&row.status==='商品页已享'},
+      {id:'unconfirmed', title:'适用与计入状态待核实', note:'仅记录已读取内容，不据此追加省钱金额。',
+        accepts:row=>row.kind!=='benefit'&&!(row.kind==='applied'&&['已含在合计中','商品页已享'].includes(row.status))},
+      {id:'benefits', title:'积分与其他权益', note:'返还、到账与可用抵扣分别记录，不另行折算或扣减现金金额。',
+        accepts:row=>row.kind==='benefit'},
+    ];
+    const renderRow = row => `<article class="policy-row policy-${row.kind}" data-ui-key="${key(row.key)}"><div class="offer-top"><span class="offer-title">${esc(row.title)}</span><span class="policy-status">${esc(row.status)}</span></div>${[row.original,...row.terms.filter(term=>!coversText(row.original,term))].filter(Boolean).map((term,index) => `<p class="policy-condition" data-ui-key="term:${index}" data-reveal-key="${key(row.key)}:${index}" data-reveal-text="${esc(term)}">${esc(term)}</p>`).join('')}${renderReadingNotes(row)}</article>`;
+    const policyRows = rows.length ? `<section class="conversation-policies benefits-preview" data-ui-key="offer-policies" aria-label="已读取的优惠政策"><div class="benefits-heading"><h4>优惠明细</h4><span>${rows.length} 项</span></div><div class="policy-groups">${groups.map(group=>{
+      const items=rows.filter(group.accepts);
+      if(!items.length)return '';
+      return `<section class="policy-group policy-group-${group.id}" data-ui-key="offer-group:${group.id}" aria-label="${group.title}"><div class="policy-group-heading"><h5>${group.title}</h5><span>${items.length} 项</span></div><p class="policy-group-note">${group.note}</p>${items.map(renderRow).join('')}</section>`;
+    }).join('')}</div></section>` : '';
+    const observations=visibleExtra.length?`<section class="observed-offers" data-ui-key="offer-observations" aria-label="其他已读取优惠原文"><div class="benefits-heading"><h4>${rows.length?'其他观测原文':'观测到的优惠原文'}</h4><span>${visibleExtra.length} 项</span></div><p class="conversation-capture-note">适用与计入状态待核实，保留页面原文；不从购物车合计再次扣减。</p>${visibleExtra.map(row=>`<article class="observation-row" data-ui-key="raw:${key(row.key)}"><span class="small">${esc(row.scope)} · ${esc(row.status)}</span><p class="policy-condition" data-reveal-key="raw:${key(row.key)}" data-reveal-text="${esc(row.text)}">${esc(row.text)}</p>${renderReadingNotes(row)}</article>`).join('')}</section>`:'';
+    return policyRows + observations + restrictions + pending + captureNote;
   }
+
   function renderRevealControls() {
     return '<div class="result-reveal-controls" data-ui-key="result-reveal-controls" data-reveal-controls hidden><span class="result-reveal-label" data-reveal-label role="status"></span><div class="result-reveal-actions"><button type="button" data-reveal-action="toggle" aria-pressed="false">暂停展示</button><button type="button" data-reveal-action="all">直接看完整结果</button></div></div>';
   }

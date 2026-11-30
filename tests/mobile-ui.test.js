@@ -173,6 +173,54 @@ test('page-sensitive native handoffs cannot be dispatched through the mobile tas
   assert.equal(h.webChoices(t).some(b => b.id === 'confirm_cart'), false);
 });
 
+test('cart preparation explains specs, add and selection while keeping capture in the shopping app',async()=>{
+  const t={...demand(),phase:'CART',context:{guided:{step:'cart_select',platform:'JD'}},
+    manual_request:{id:'cart-now',type:'guided_shop',title:'请自行加购并勾选商品',buttons:[{id:'confirm_cart',label:'已选好，开始核价'},{id:'finish',label:'结束'}]}};
+  const h=await harness();h.attach(t);h.render(true);
+  const html=h.html();
+  for(const text of ['选择商品规格','加入购物车','勾选待核验商品','保持合计金额可见','已选好，开始核价'])assert.ok(html.includes(text));
+  assert.match(html,/dealpilot:\/\/progress/);assert.doesNotMatch(html,/data-guided="confirm_cart"/);
+  assert.equal(h.posts().length,0);
+  t.status='PAUSED';h.render(true);
+  assert.match(h.html(),/任务已暂停，进度保留/);assert.match(h.html(),/选择商品规格/);
+  assert.doesNotMatch(h.html(),/class="primary chat-manual"/);assert.equal(h.primaryState().control,'resume');
+});
+
+test('unopened offers do not advance the user to add-to-cart guidance',async()=>{
+  const t={...demand(),phase:'DETAIL_OFFER',context:{guided:{step:'offers_wait',offer_status:'unopened'}},
+    manual_request:{id:'offers-now',type:'guided_shop',title:'优惠明细待核',instructions:'请重试查优惠，只有你选择跳过才继续加购。',buttons:[{id:'picture_offers',label:'重试查优惠'},{id:'skip_offers',label:'跳过'}]}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/优惠明细待核/);assert.match(h.html(),/只有你选择跳过才继续加购/);
+  assert.doesNotMatch(h.html(),/class="chat-purchase-guide"|data-guided="skip_offers"/);
+  assert.equal(h.posts().length,0);
+});
+
+test('a failed cart reread retains its current-step instructions without asking for another add',async()=>{
+  const t={...demand(),phase:'CART',context:{guided:{step:'cart_select'}},
+    manual_request:{id:'cart-retry',type:'guided_shop',retry_choice:'confirm_cart',title:'购物车合计未读全',instructions:'保持当前勾选，等待金额稳定后重试核价。',buttons:[{id:'confirm_cart',label:'重试当前核价'}]}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/购物车合计未读全/);assert.match(h.html(),/保持当前勾选，等待金额稳定后重试核价/);
+  assert.doesNotMatch(h.html(),/class="chat-purchase-guide"/);
+  t.status='PAUSED';h.render(true);
+  assert.match(h.html(),/保持当前勾选，等待金额稳定后重试核价/);
+  assert.doesNotMatch(h.html(),/class="chat-purchase-guide"/);assert.equal(h.posts().length,0);
+});
+
+test('a finished result retains the product identity without a running tool or shopping handoff',async()=>{
+  const h=await harness();h.attach(structuredClone(quoteSourceFixture));h.render(true);
+  assert.match(h.html(),/chat-product-info/);assert.match(h.html(),/笔记本电脑/);assert.match(h.html(),/核价结论/);
+  assert.doesNotMatch(h.html(),/class="chat-tool"|class="primary chat-manual"/);
+  assert.match(h.html(),/上下滑动查看优惠/);
+});
+
+test('archived task progress does not invite the user to resume or repeat cart preparation',async()=>{
+  const t={...demand(),status:'PAUSED',phase:'CART',archived_at:'2026-11-30T00:00:00Z',context:{guided:{step:'cart_select'}}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/已归档/);
+  assert.doesNotMatch(h.html(),/class="chat-tool"|class="chat-purchase-guide"|准备好后点输入框旁的恢复按钮/);
+  assert.equal(h.primaryState().disabled,true);
+});
+
 test('uncertain mutation stays locked if selected-task refresh fails despite successful task listing', async () => {
   const t = demand();
   const h = await harness(r => r.url.includes('?') ? reply([t]) : Promise.reject(new TypeError('selected task unreadable')));

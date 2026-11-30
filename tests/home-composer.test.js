@@ -46,3 +46,25 @@ test('production composer includes no simulated keyboard or sample purchase flow
   const source=fs.readFileSync(path.join(__dirname,'../web/home-composer.js'),'utf8');
   assert.doesNotMatch(source,/demo-keyboard|keyboardHTML|data-kb-action|小米手环|resetExample/);
 });
+
+test('rotation resets the keyboard baseline while preserving the focused draft and composition',()=>{
+  const properties={},classes={},nodeEvents={};
+  const page={classList:{toggle:(name,value)=>classes[name]=value}};
+  const node={isConnected:true,style:{},scrollTop:0,scrollHeight:48,selectionStart:2,selectionEnd:2,value:'只要黑色',closest:()=>page,addEventListener:(name,fn)=>nodeEvents[name]=fn};
+  const document={activeElement:null,documentElement:{dataset:{},style:{setProperty:(key,value)=>properties[key]=value}},getElementById:()=>node,addEventListener(){}};
+  const window={document,innerWidth:390,innerHeight:800,visualViewport:{height:800,offsetTop:0,scale:1,addEventListener(){}},requestAnimationFrame(){},cancelAnimationFrame(){},addEventListener(){}};
+  vm.createContext(window);vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/home-composer.js'),'utf8'),window);
+  const home=window.HomeComposer;home.mount();document.activeElement=node;nodeEvents.compositionstart();
+  window.innerHeight=410;window.visualViewport.height=410;home.syncViewport();
+  assert.equal(classes['keyboard-open'],true);assert.equal(properties['--home-visible-height'],'410px');
+  window.innerWidth=800;window.innerHeight=240;window.visualViewport.height=240;home.syncViewport();
+  // Closing the keyboard does not necessarily blur the input. Landscape must
+  // establish its own full height before another IME opening.
+  window.innerHeight=390;window.visualViewport.height=390;home.syncViewport();
+  assert.equal(classes['keyboard-open'],false);assert.equal(properties['--home-visible-height'],'390px');
+  window.innerHeight=240;window.visualViewport.height=240;home.syncViewport();assert.equal(classes['keyboard-open'],true);
+  window.innerWidth=390;window.innerHeight=800;window.visualViewport.height=800;home.syncViewport();
+  window.innerHeight=410;window.visualViewport.height=410;home.syncViewport();
+  assert.equal(classes['keyboard-open'],true);assert.equal(properties['--home-visible-height'],'410px');
+  assert.equal(document.activeElement,node);assert.equal(node.value,'只要黑色');assert.equal(node.selectionStart,2);assert.equal(node.selectionEnd,2);assert.equal(home.isComposing(),true);
+});
