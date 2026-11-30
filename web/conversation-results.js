@@ -37,7 +37,7 @@
   function sourceProfile(value) {
     const cacheKey=text(value);
     if(renderMemo?.profiles.has(cacheKey))return renderMemo.profiles.get(cacheKey);
-    let normalized = text(value).normalize('NFKC').replace(/滿/g,'满').replace(/己计入/g,'已计入').replace(/超級级立减|超級立减/g,'超级立减').toLowerCase();
+    let normalized = text(value).normalize('NFKC').replace(/[滿満]/g,'满').replace(/己计入/g,'已计入').replace(/超級级立减|超級立减/g,'超级立减').toLowerCase();
     // These layouts place one standalone saving before or after its label. Do
     // not reorder arbitrary amounts (e.g. a coupon's threshold and discount).
     if (/^(?:plus会员|省钱卡)(?:\s|[¥￥])/i.test(normalized)) {
@@ -278,6 +278,23 @@
     return groupPresentation(distinct,row=>row.text,(a,b)=>a.scope===b.scope&&a.rank>=b.rank)
       .map(row=>{const count=keyCounts.get(row.key)||0;keyCounts.set(row.key,count+1);return {...row,key:row.key+':'+count};});
   }
+  function sameDatedDirectCard(a,b) {
+    // One direct-discount card can reappear below a shop heading and an applied
+    // badge after scrolling. Match its complete dated terms, not just ¥500 or
+    // the generic discount label; headings/states are retained as reading notes.
+    if(a.kind!=='DIRECT_DISCOUNT'||b.kind!=='DIRECT_DISCOUNT')return false;
+    const body=row=>{
+      const value=visibleText(original(row));
+      if(!/有效期至\d{4}[./-]\d{1,2}[./-]\d{1,2}/.test(value)||!/无使用门槛/.test(value))return '';
+      return value.replace(/店铺优惠|商品优惠|已享优惠/g,'');
+    };
+    const left=body(a),right=body(b);
+    if(!left||left!==right)return false;
+    if(['amount_minor','threshold_minor','percent_off'].some(field=>a[field]!=null&&b[field]!=null&&a[field]!==b[field]))return false;
+    // An extra condition supplied outside that original must not vanish when
+    // two cards have the same face value and expiry date.
+    return [a,b].every(row=>!text(row.condition)||readingTextCovered(row,row.condition));
+  }
   function sameSourceBlock(a={},b={}) {
     const fields=['platform','product','shop','offer_id','benefit_type'];
     if(['cash_equivalent_minor','expiry_text','redemption_text'].some(field=>(a.reward?.[field]??null)!==(b.reward?.[field]??null)))return false;
@@ -285,7 +302,7 @@
     if(['program','direction','quantity','unit','quantity_basis','status','expiry_text','redemption_text','cash_equivalent_minor'].some(field=>a.reward?.[field]!==undefined&&a.reward?.[field]!==null&&b.reward?.[field]!==undefined&&b.reward?.[field]!==null&&a.reward[field]!==b.reward[field]))return false;
     const left=visibleText(original(a)),right=visibleText(original(b));
     if(!left||!right)return false;
-    if(left===right||sameCardFields(a,b))return true;
+    if(left===right||sameCardFields(a,b)||sameDatedDirectCard(a,b))return true;
     if([a,...list(a.source_variants)].some(row=>visibleText(original(row))===right)||[b,...list(b.source_variants)].some(row=>visibleText(original(row))===left))return true;
     const ap=sourceProfile(original(a).replace(/[;；]/g,' ')),bp=sourceProfile(original(b).replace(/[;；]/g,' '));
     if(ap.layout&&ap.layout===bp.layout&&ap.clauses.slice().sort().join('|')===bp.clauses.slice().sort().join('|'))return true;
