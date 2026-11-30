@@ -51,7 +51,7 @@
   function hasResults(t){if(!t)return false;const g=t.context?.guided||{};return M.purchase(t).length>0||[g.offers,g.offer_rules,g.offer_candidates,g.offer_text_only,g.offer_evidence,g.offer_issues].some(v=>list(v).length)||!!(g.offer_status||g.offer_coverage_note);}
   function offerNotice(t){const g=t.context?.guided||{},inv=M.invitation(t);if(!hasResults(t))return '';const pending=g.offer_status==='pending',unread=!pending&&(g.offer_status==='unopened'||g.step==='offers_wait'),partial=list(g.offer_evidence).length>0;if(!unread&&!pending)return '';return `<div class="chat-offer-notice" role="status"><strong>${unread?(partial?'优惠尚未读全':'优惠尚未读取'):'优惠截图已保存，正在识别'}</strong><p>${unread?(partial?'已保存的内容会保留，其他优惠明细尚未成功展开。':'优惠明细未成功展开，当前不能确认完整优惠。'):'识别完成后会补充原文，已收到的内容可以直接查看。'}</p>${unread&&inv?.type==='guided_shop'&&!terminal(t)?'<a class="textbtn" href="dealpilot://progress" data-native="progress">回到悬浮助手重试或手动展开</a>':''}</div>`;}
   function compactStatus(t){
-    const pending=t.conversation?.pending,waiting=!!M.invitation(t),running=!terminal(t)&&t.status!=='PAUSED'&&!waiting;
+    const pending=t.conversation?.pending,waiting=!!M.invitation(t),running=!t.archived_at&&!terminal(t)&&t.status!=='PAUSED'&&!waiting;
     const tool=pending?'豆包 · 理解需求':!running?'':t.phase==='DEMAND'?'豆包 · 整理需求':t.phase==='SEARCH'?'商品搜索':t.phase==='DETAIL_OFFER'?'屏幕观测 · 优惠读取':t.phase==='CART'?'屏幕观测 · 购物车核价':'';
     return `<span class="chat-task-status">${esc(M.comparisonFinished(t)?'两个平台已结束，自动观察已停止':M.statusLabel(t))}</span>${tool?`<span class="chat-tool">${esc(tool)}</span>`:''}`;
   }
@@ -64,7 +64,7 @@
     </ol><p class="chat-guide-finish">${t.status==='PAUSED'?'先恢复任务，再回购物 App 完成上述操作。':`完成后，在购物 App 的悬浮助手点“${esc(confirm)}”。`}核价结果会回到这里展示。</p>`;
   }
   function currentStep(t){
-    const g=t.context?.guided,req=M.invitation(t);if(!g||terminal(t)&&!['ERROR','FAILED'].includes(t.status))return '';
+    const g=t.context?.guided,req=M.invitation(t);if(!g||t.archived_at||terminal(t)&&!['ERROR','FAILED'].includes(t.status))return '';
     const step=g.step==='blocked'?g.resume_step:g.step,paused=t.status==='PAUSED',retainedRequest=req||(paused?t.manual_request:null),retry=!!retainedRequest?.retry_choice,failed=['ERROR','FAILED'].includes(t.status)||g.step==='blocked'||retry;
     const cart=step==='cart_select',reading=['detail','read_offers','picture_offers','offers_wait','detail_return','detail_ready'].includes(step);
     const index=cart||['open_cart','read_cart','reread_cart','picture_cart','refresh','cart_follow'].includes(step)||t.phase==='CART'||t.phase==='USER_CART'?2:reading||t.phase==='DETAIL_OFFER'?1:0;

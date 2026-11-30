@@ -213,6 +213,14 @@ test('a finished result retains the product identity without a running tool or s
   assert.match(h.html(),/上下滑动查看优惠/);
 });
 
+test('archived task progress does not invite the user to resume or repeat cart preparation',async()=>{
+  const t={...demand(),status:'PAUSED',phase:'CART',archived_at:'2026-11-30T00:00:00Z',context:{guided:{step:'cart_select'}}};
+  const h=await harness();h.attach(t);h.render(true);
+  assert.match(h.html(),/已归档/);
+  assert.doesNotMatch(h.html(),/class="chat-tool"|class="chat-purchase-guide"|准备好后点输入框旁的恢复按钮/);
+  assert.equal(h.primaryState().disabled,true);
+});
+
 test('uncertain mutation stays locked if selected-task refresh fails despite successful task listing', async () => {
   const t = demand();
   const h = await harness(r => r.url.includes('?') ? reply([t]) : Promise.reject(new TypeError('selected task unreadable')));
