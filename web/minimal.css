@@ -135,3 +135,25 @@ button:focus-visible,a:focus-visible{outline-color:#737373}
  .home-welcome h1{font-size:24px;margin-top:10px}
  .chat-task .platform-result{max-height:180px;min-height:100px}
 }
+
+/* Evidence-backed, conclusion-first offers. Reuse the existing single result pane. */
+.offer-conclusion{padding:22px 20px;background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:20px;margin-bottom:16px}
+.offer-conclusion .conclusion-saving{font-size:22px;font-weight:700;line-height:1.4;letter-spacing:-.5px;margin:12px 0 20px;color:var(--text,#17202b)}
+.conclusion-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted,#68717c);font-size:13px}
+.conclusion-total strong{font-size:30px;letter-spacing:-1px;font-variant-numeric:tabular-nums;color:var(--text,#17202b)}
+.conclusion-note{font-size:12px!important;line-height:1.7;color:var(--muted,#68717c)}
+.offer-interpretation{padding:0 4px}
+.offer-identity{padding:14px 16px;border-radius:14px;background:#f5f3ed;color:#625532;margin:14px 0 20px}
+.offer-identity p{font-size:13px;line-height:1.7;margin:4px 0}
+.interpretation-section{padding:18px 0;border-bottom:1px solid var(--line,#e5e7eb)}
+.interpretation-section h4{font-size:15px;margin:0 0 12px;line-height:1.5}
+.interpretation-row{padding:12px 0}
+.interpretation-row+.interpretation-row{border-top:1px solid var(--line,#e5e7eb)}
+.interpretation-row p,.interpretation-section>p{font-size:14px;line-height:1.75;margin:5px 0;overflow-wrap:anywhere}
+.interpretation-title{font-weight:600;color:var(--text,#17202b)}
+.interpretation-condition{color:var(--muted,#68717c);font-size:13px!important}
+.interpretation-source{margin-top:10px;font-size:12px;color:var(--muted,#68717c)}
+.interpretation-source summary{cursor:pointer;padding:6px 0;line-height:1.5;min-height:28px}
+.interpretation-source summary:active{opacity:.55}
+.interpretation-source p{font-size:12px;line-height:1.7}
+.interpretation-source a{color:inherit;text-decoration:underline}
