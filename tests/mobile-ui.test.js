@@ -91,10 +91,10 @@ test('actual b9 history and archived cards bind 7899 to the source Taobao report
 
 test('b9 result and evidence detail keep the verified source and unquoted JD target separate', async () => {
   const t=structuredClone(quoteSourceFixture),h=await harness();h.attach(t);h.render(true);
-  const html=h.html(),source=html.match(/<section class="result-hero"[^>]*>[\s\S]*?<\/section>/)?.[0];
-  const target=html.match(/<section class="card quote-unverified"[^>]*>[\s\S]*?<\/section>/)?.[0];
-  assert.match(source,/淘宝 \/ 天猫/);assert.match(source,/7,899\.00/);assert.doesNotMatch(source,/京东/);
-  assert.match(target,/京东/);assert.match(target,/等待核价/);assert.doesNotMatch(target,/7,899\.00/);
+  const html=h.html(),source=html.split('data-platform-key="source"')[1]?.split('data-platform-key="target"')[0];
+  const target=html.split('data-platform-key="target"')[1];
+  assert.match(source,/淘宝 \/ 天猫/);assert.match(source,/7899\.00/);
+  assert.match(target,/京东/);assert.match(target,/待核价/);assert.doesNotMatch(target,/7,899\.00/);
   h.quoteDetail(0);assert.match(h.elements.get('sheet').innerHTML,/淘宝 \/ 天猫 · 购买依据/);
   assert.match(h.elements.get('sheet').innerHTML,/¥7899\.00/);
   h.quoteDetail(1);assert.match(h.elements.get('sheet').innerHTML,/京东 · 购买依据/);
@@ -127,7 +127,7 @@ test('completed two-platform results no longer offer a stale shopping-app observ
   const t=structuredClone(quoteSourceFixture),h=await harness();t.status='COMPLETED';t.context.guided.step='result';
   t.context.guided.result_actions={id:'old-watch',buttons:[{id:'refresh',label:'更新价格'},{id:'stop_observing',label:'停止观测'}]};
   h.attach(t);h.render(true);
-  assert.match(h.html(),/两个平台已结束，自动观察已停止/);
+  assert.match(h.html(),/两平台结果已保存/);
   assert.doesNotMatch(h.html(),/管理购物车观测|dealpilot:\/\/progress|data-guided="refresh"|data-control="resume"/);
 });
 
@@ -210,7 +210,7 @@ test('a finished result retains the product identity without a running tool or s
   const h=await harness();h.attach(structuredClone(quoteSourceFixture));h.render(true);
   assert.match(h.html(),/chat-product-info/);assert.match(h.html(),/笔记本电脑/);assert.match(h.html(),/核价结论/);
   assert.doesNotMatch(h.html(),/class="chat-tool"|class="primary chat-manual"/);
-  assert.match(h.html(),/上下滑动查看优惠/);
+  assert.match(h.html(),/左右切换平台/);
 });
 
 test('archived task progress does not invite the user to resume or repeat cart preparation',async()=>{
@@ -348,7 +348,7 @@ test('basket amounts and pending promotions remain separate in summary and evide
       opportunities: [{label: '会员券', amount_minor: 5000, condition: '资格待核', missing: ['会员资格']}]}};
   const t = {id: 'task-a', revision: 1, status: 'COMPLETED', context: {guided: {step: 'result'}, platform_reports: {source: row}}, result: {result_kind: 'GUIDED_SHOPPING'}};
   const h = await harness();h.attach(t);h.render(true);h.quoteDetail(0);
-  assert.match(h.html(), /已核实勾选合计/);assert.match(h.html(), /470\.00/);
+  assert.match(h.html(), /合计已核实/);assert.match(h.html(), /470\.00/);
   const detail = h.elements.get('sheet').innerHTML;
   assert.match(detail, /共优惠 ¥30.00，已包含/);assert.match(detail, /适用待核实/);
   assert.doesNotMatch(detail, /¥440\.00|¥420\.00/);
@@ -362,9 +362,9 @@ test('recorded bean reward is visible on the result card and has readable condit
     price_basis:'user_selected_cart_total'},benefits:[reward],offer_ledger:[reward]}};
   const t={id:'task-a',status:'COMPLETED',context:{guided:{step:'result'},platform_reports:{source:row}}};
   const h=await harness();h.attach(t);h.render(true);
-  assert.match(h.html(),/benefits-preview[\s\S]*最高 539 京豆/);
-  assert.ok(h.html().indexOf('最高 539 京豆')<h.html().indexOf('data-quote="0"'));
-  assert.match(h.html(),/满足条件后获得/);assert.doesNotMatch(h.html(),/已到账|¥5\.39/);
+  assert.match(h.html(),/offer-interpretation[\s\S]*最高 539 京豆/);
+  assert.doesNotMatch(h.html(),/data-quote=|查看原文|截图/);
+  assert.match(h.html(),/特殊渠道不参与/);assert.doesNotMatch(h.html(),/已到账|¥5\.39/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.match(detail,/有效期<\/dt><dd>尚未读到/);
   assert.match(detail,/来源截图 1/);
@@ -376,7 +376,7 @@ test('old reports recover noncash reward text from raw offers without changing q
     purchase:{baseline:{status:'pending',price_basis:'user_selected_cart_total'},benefits:[],offer_ledger:[]},
     offers:[{kind:'COINS',text:'订单完成后最高返539京豆',amount_minor:5390,verification:'image_verified',evidence_ref:'<img src=x>'}]}}}};
   const h=await harness();h.attach(t);h.render(true);h.quoteDetail(0);
-  assert.match(h.html(),/最高返539京豆/);assert.match(h.html(),/等待核价/);
+  assert.match(h.html(),/最高返539京豆/);assert.match(h.html(),/待核价/);
   const detail=h.elements.get('sheet').innerHTML;
   assert.doesNotMatch(detail,/&lt;img src=x&gt;/);assert.doesNotMatch(detail,/<img src=x|screen-<img|¥53\.90|已到账/);
 });
@@ -430,7 +430,7 @@ test('Android back closes a sheet and sidebar without leaving the active convers
 test('actual repeated coupon is one detail card with no second raw-offer section or technical gap list', async () => {
   const t=structuredClone(require('./fixtures/offer-summary-3d4f.json'));
   const h=await harness();h.attach(t);h.render(true);
-  assert.equal((h.html().match(/满100减20元店铺优惠券/g)||[]).length,1);
+  assert.equal((h.html().match(/data-reveal-text="满100减20元店铺优惠券"/g)||[]).length,1);
   assert.match(h.html(),/此处店铺优惠不可叠加；适用范围以该区域原文为准/);
   assert.doesNotMatch(h.html(),/not_visible_in_saved_image/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
@@ -472,13 +472,13 @@ test('current demand research sources are expandable and safe without inventing 
 test('actual 48b9 shows scoped restrictions and named reward uncertainty on the result page', async () => {
   const t=structuredClone(require('./fixtures/offer-rules-48b9.json')),h=await harness();h.attach(t);h.render(true);
   const html=h.html();
-  assert.match(html,/<p class="offer-rule-text">此处店铺优惠不可叠加；适用范围以该区域原文为准。<\/p>/);
-  assert.match(html,/页面提到淘金币，具体数量和使用方式尚未核实/);
-  assert.match(html,/尚未读到天猫积分明细；未读到不等于没有/);
+  assert.match(html,/此处店铺优惠不可叠加/);
+  assert.doesNotMatch(html,/尚未读到天猫积分明细/);
+  assert.doesNotMatch(html,/原文与取证|data-quote=/);
   for(const frame of t.context.guided.offer_evidence)assert.ok(!html.includes('src="'+frame.url+'"'),'evidence stays in the second-level detail view');
   assert.doesNotMatch(html,/reward_details_unconfirmed|not_visible_in_saved_image|已到账/);
   assert.equal(t.context.guided.purchase.offer_ledger.length,2,'run the unchanged old report');
-  assert.equal((html.match(/class="offer-top"/g)||[]).length,1);
+  assert.equal((html.match(/data-reveal-text="商品优惠券"/g)||[]).length,1);
   assert.match(html,/适用范围有分歧（商品 \/ 店铺），仍需核实/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.match(detail,/此处店铺优惠不可叠加/);assert.equal((detail.match(/class="offer-detail"/g)||[]).length,1);
@@ -639,9 +639,9 @@ test('refresh resolves an uncertain message by backend turn request_id without e
   await h.actions['resolve-message']();assert.equal(h.state.messageUncertain,null);assert.equal(h.state.draft.text,'尚未发送的另一条');
 });
 
-test('comparison conclusion participates in the same full-result stream as amount and policies',async()=>{
+test('cross-platform qualification appears once instead of repeating in every result',async()=>{
   const h=await harness();h.attach(structuredClone(quoteSourceFixture));const html=h.quotesView(h.state.task);
-  assert.match(html,/class="comparison-note" data-reveal-key="comparison" data-reveal-text=/);
+  assert.equal((html.match(/部分金额待核实/g)||[]).length,1);
   assert.doesNotMatch(html,/<\/section><p class="comparison-note"/);
 });
 
@@ -781,8 +781,8 @@ test('saved editorial result reaches the shipped controller without waiting for 
     const h=await harness();h.attach(task);h.render(true);const html=h.html();
     assert.match(html,/offer-conclusion/);assert.match(html,/¥6998\.00/);
     assert.match(html,/conclusion-saving[^>]*data-reveal-text="¥500\.00"/);
-    assert.ok(html.indexOf('本单已省')<html.indexOf('还能怎么省'));
-    assert.equal((html.match(/data-ui-key="interpretation-originals"/g)||[]).length,1);
+    assert.ok(html.indexOf('本单已省')<html.indexOf('其他优惠待确认'));
+    assert.doesNotMatch(html,/interpretation-originals|查看原文|取证记录/);
     assert.doesNotMatch(html,/class="conversation-policies"/);
     assert.equal(h.posts().length,0,'rendering does not rerun shopping or output roles');
   }
@@ -797,4 +797,14 @@ test('pending cart guidance shows the requested action instead of a mixed-platfo
   h.attach(task);h.render(true);
   assert.match(h.html(),/请让购物车底部合计可见后继续/);
   assert.doesNotMatch(h.html(),/混杂的满减与京豆长摘要/);
+});
+
+test('the comparison hint follows the model instead of hard-coding an identity warning',async()=>{
+  const original=MobileModel.comparison;
+  try{
+    MobileModel.comparison=task=>({...original(task),comparable:true});
+    const h=await harness();h.attach(structuredClone(quoteSourceFixture));const html=h.quotesView(h.state.task);
+    assert.match(html,/同款规格已核实 · 左右切换平台/);
+    assert.doesNotMatch(html,/同款规格待确认 · 左右切换平台/);
+  }finally{MobileModel.comparison=original;}
 });

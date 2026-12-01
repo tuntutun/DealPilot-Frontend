@@ -380,51 +380,152 @@
   function reveal(value, id, className = '') {
     return `<p class="${className}" data-reveal-key="interpretation:${key(id)}" data-reveal-text="${esc(value)}">${esc(value)}</p>`;
   }
-  function renderConclusion(value) {
-    const report = value.interpretation;
-    if (report?.version !== 1) return '';
-    // Editorial output must agree with the existing quote gate and screenshot.
-    const base = value.baseline || {}, price = report.baseline || {};
-    const verified = base.status === 'verified' && Number.isSafeInteger(base.amount_minor) && base.amount_minor >= 0 && base.amount_minor === price.amount_minor && !!base.evidence_ref && base.evidence_ref === price.evidence_ref;
-    const saving = verified && Number.isSafeInteger(price.savings_minor) && price.savings_minor >= 0;
-    const applied = list(report.rows).filter(row=>row.section==='applied');
-    const basis = text(base.checkout_condition) || (verified ? '以本次勾选范围的购物车合计为准，已含优惠不再次扣减。' : '已保留优惠证据，购物车金额仍待核实。');
-    return `<section class="offer-conclusion" data-ui-key="offer-conclusion" aria-label="核价结论"><div class="conclusion-amounts"><div class="conclusion-saved"><span class="result-section-kicker">本单已省</span>${reveal(saving?'¥'+money(price.savings_minor):'待核实','saving',saving?'conclusion-saving':'conclusion-saving is-pending')}</div><div class="conclusion-total"><span>待结算合计</span><strong>${verified?'¥'+money(base.amount_minor):'待核实'}</strong></div></div>${reveal(basis,'basis','conclusion-note')}${applied.length?`<details class="conclusion-breakdown" data-ui-key="conclusion-breakdown"><summary>优惠怎么来的<span aria-hidden="true">⌄</span></summary><p class="conclusion-note">以下是页面已享说明；详情页权益是否计入本次购物车，仍以核价依据为准。</p>${applied.map(row=>interpretationRow(row,report)).join('')}</details>`:''}</section>${renderInterpretation(value)}`;
+  // The editorial role improves wording; it never gates the result surface or
+  // creates a price. Older / pending reports use the same layout and saved facts.
+  function presentationReport(value) {
+    if(value.interpretation?.version===1)return value.interpretation;
+    const sources=[],rows=[];
+    for(const row of policies(value)){
+      const raw=row.raw||{};
+      if(!references(raw).length||!['image_verified','image_observed'].includes(raw.verification))continue;
+      if(row.kind==='applied'||['EXPIRED','SOLD_OUT'].includes(raw.state)||raw.available===false)continue;
+      const id=raw.fact_id||row.key, section=row.kind==='benefit'?'rewards':'opportunities';
+      sources.push({id,reward:raw.reward,verification:raw.verification});
+      rows.push({source_ids:[id],section,title:row.title,description:'',condition:row.terms.join('；'),editorial_status:'structured_fallback'});
+    }
+    for(const rule of Summary.offerRules(value))if(rule.supported){
+      const id='restriction:'+rows.length;
+      rows.push({source_ids:[id],section:'restrictions',title:rule.summary,description:'',condition:''});
+    }
+    for(const promo of list(value.cart_promotions?.items)){
+      if(promo.status==='applied'||Number.isSafeInteger(promo.applied_minor)&&promo.applied_minor>0||!text(promo.label||promo.text))continue;
+      const id='cart-promotion:'+rows.length;
+      rows.push({source_ids:[id],section:'opportunities',title:text(promo.label||promo.text),description:'',condition:text(promo.condition)});
+    }
+    return {version:1,state:'fallback',baseline:value.baseline||{},identity:{status:'unknown'},sources,rows};
   }
-  function interpretationRow(row, report) {
-    const id=list(row.source_ids).join(':'), cited=list(report.sources).filter(s=>list(row.source_ids).includes(s.id));
-    const reference=cited.find(s=>s.rule_reference_value)?.rule_reference_value;
-    const originalDescription=text(row.description), title=text(row.title);
-    const description=sourceProfile(originalDescription).compact===sourceProfile(title).compact?'':
-      originalDescription.startsWith(title+'；')||originalDescription.startsWith(title+';')?originalDescription.slice(title.length+1).trim():originalDescription;
-    const preview=report.state==='ready'?description:description.slice(0,150)+(description.length>150?'…':'');
-    const condition=text(row.condition);
-    const qualifiers=list(row.source_conditions).filter(term=>!coversText(preview+'；'+condition,term));
-    return `<article class="interpretation-row" data-ui-key="interpretation-row:${key(id)}">${reveal(row.title,id+':title','interpretation-title')}${preview?reveal(preview,id+':description'):''}${condition&&!coversText(preview,condition)?reveal('条件：'+condition,id+':condition','interpretation-condition'):''}${qualifiers.map((term,index)=>reveal('原文条件：'+term,id+':qualifier:'+index,'interpretation-condition')).join('')}${reference?reveal('参考抵扣价值 ¥'+money(reference.amount_minor)+'；'+reference.label,id+':value','interpretation-condition'):''}</article>`;
+  function cleanClauses(value) {
+    return text(value).replace(/结算时确认是否可用，再决定是否领取或使用[。.]?/g,'适用条件待确认').replace(/(?:点击(?:查看|跳转)[^；;。]*|查看详情[>＞]?|（仅app可跳转）)/gi,'')
+      .split(/[；;。\n]/).map(part=>part.trim().replace(/^[，,]|[，,]$/g,'')).filter(Boolean);
+  }
+  function distinctClauses(values, covered='') {
+    const result=[];
+    for(const clause of values.flatMap(cleanClauses)){
+      if(coversText(covered,clause)||result.some(other=>coversText(other,clause)))continue;
+      // Keep a longer, complete condition in place of an earlier fragment.
+      for(let i=result.length-1;i>=0;i--)if(coversText(clause,result[i]))result.splice(i,1);
+      result.push(clause);
+    }
+    return result;
+  }
+  function compactRow(row,report) {
+    const cited=list(report.sources).filter(source=>list(row.source_ids).includes(source.id));
+    const reward=cited.find(source=>Number.isSafeInteger(source.reward?.quantity)&&source.reward.quantity>=0&&text(source.reward.unit))?.reward;
+    let title=text(row.title),description=text(row.description);
+    const conditions=[row.condition,...list(row.source_conditions)];
+    if(reward&&row.section==='rewards'&&['earned','redemption'].includes(reward.direction)){
+      const amount=reward.quantity.toLocaleString('zh-CN')+' '+(reward.program||reward.unit);
+      const prefix=reward.quantity_basis==='up_to'?'最高':reward.quantity_basis==='estimated'?'预计':'';
+      title=prefix+(reward.direction==='redemption'?'可用 ':'返 ')+amount;
+      // Legacy fallback reports copied the entire card into the description.
+      // Render the structured quantity once and retain its qualifying clauses.
+      const escaped=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      const quantityClause=new RegExp('(?:最高|最多|预计)?(?:可得|可返|返|使用|可用)?\\s*'+reward.quantity+'\\s*(?:'+escaped(reward.unit)+'|'+escaped(reward.program||reward.unit)+')','g');
+      const rewardTerms=distinctClauses([description,...conditions,reward.condition]).flatMap(clause=>clause.split(/[，,]/))
+        .map(clause=>clause.replace(quantityClause,'').replace(/^(?:京东购物返京豆|返京豆|积分奖励|天猫[枳积]*积分)(?:购买)?/,'').replace(/^购买$/,'').trim())
+        .filter(clause=>clause&&!/^(?:购买预计|购买|订单完成后|预计|可|使用|买后获得|不抵扣这次付款|以订单实际返豆为准)$/.test(clause));
+      description='';conditions.splice(0,conditions.length,...rewardTerms);
+      if(reward.direction==='earned'&&reward.status==='credited')conditions.push('已到账');
+      else if(reward.direction==='earned'&&[row.description,row.condition,reward.condition].some(value=>/订单完成后/.test(value||'')))conditions.push('订单完成后返还');
+      if(reward.expiry_text)conditions.push(reward.expiry_text);
+      if(reward.redemption_text)conditions.push(reward.redemption_text);
+    }
+    const reference=cited.find(source=>source.rule_reference_value)?.rule_reference_value;
+    if(Number.isSafeInteger(reference?.amount_minor)&&reference.amount_minor>=0)conditions.push('参考抵扣 ¥'+money(reference.amount_minor)+'，到账及使用条件另计');
+    const genericTitle=/^(?:使用限制|积分奖励|优惠说明|页面优惠|返京豆)$/.test(title);
+    let body=distinctClauses([description],title);
+    if(genericTitle&&body.length){title=body.shift();}
+    const terms=distinctClauses(conditions,[title,...body].join('；'));
+    if(genericTitle&&!body.length&&terms.length)title=terms.shift();
+    // Pure reading disclaimers add no shopping decision beyond the single quote
+    // status. Concrete limits (scope, deadline, membership, exclusions) remain.
+    if(row.section==='restrictions'&&/^(?:以上|当前|页面|展示).*(?:初步预估|优惠的预估值|已计入|己计入)/.test([title,...body,...terms].join('；'))
+       &&!/(?:不可叠加|不能叠加|不支持|仅限|有效期|限购)/.test([title,...body,...terms].join('；')))return null;
+    if(!title&&!body.length&&!terms.length)return null;
+    return {...row,title,description:body.join('；'),condition:terms.join('；'),source_conditions:[],reference:null};
+  }
+  function returnCouponKey(row,report){
+    if(row.section!=='rewards'||!/^满\d+(?:\.\d+)?元返\d+(?:\.\d+)?元券$/.test(row.title))return '';
+    const sources=list(report.sources).filter(source=>list(row.source_ids).includes(source.id));
+    if(!sources.length||sources.some(source=>!source.product||source.verification!=='image_verified'))return '';
+    // Exact terms after two bounded OCR/layout repairs; a changed date, threshold,
+    // exclusion, product or reward state keeps a separate row.
+    const content=sourceProfile(row.condition).compact.replace(/^[「“]+/,'').replace(/返溝(?=\d)/g,'返满')
+      .replace(/^实付满(?=\d)/,'实付');
+    return JSON.stringify([row.title,row.description,content,sources.map(source=>[source.product,source.shop||'',source.application,source.reward?.status,source.reward?.direction]).sort()]);
+  }
+  function conciseRows(report) {
+    const rows=[];
+    for(const original of list(report.rows)){
+      const row=compactRow(original,report);if(!row)continue;
+      const coupon=/^满\d+(?:\.\d+)?元返\d+(?:\.\d+)?元券$/.test(row.title);
+      if(coupon){
+        const condition=row.condition.normalize('NFKC').replace(/[滿満]/g,'满').replace(/^[「“]+/,'');
+        if(condition.startsWith(row.title))row.condition=condition.slice(row.title.length);
+      }
+      const couponKey=returnCouponKey(row,report),matching=couponKey&&rows.find(other=>returnCouponKey(other,report)===couponKey);
+      if(matching){
+        const terms=matching.condition.replace(/返溝(?=\d)/g,'返满');
+        matching.condition=terms+'；适用范围待确认';
+        matching.source_ids=[...new Set([...list(matching.source_ids),...list(row.source_ids)])];
+        continue;
+      }
+      const content=[row.title,row.description,row.condition].filter(Boolean).join('；');
+      if(rows.some(other=>other.section===row.section&&sourceProfile([other.title,other.description,other.condition].filter(Boolean).join('；')).compact===sourceProfile(content).compact))continue;
+      rows.push(row);
+    }
+    const subsidies=rows.filter(row=>row.section==='opportunities'&&/政府补贴|国家补贴|领取国补|领国补/.test(row.title+'；'+row.description));
+    if(subsidies.length&&(subsidies.length>1||report.identity?.status!=='match')&&subsidies.every(row=>!row.editorial_status||['structured_fallback','local_fallback','local'].includes(row.editorial_status))){
+      const index=rows.indexOf(subsidies[0]);
+      for(const row of subsidies)rows.splice(rows.indexOf(row),1);
+      rows.splice(index,0,{section:'opportunities',source_ids:subsidies.flatMap(row=>list(row.source_ids)),title:'政府补贴待确认',description:'',condition:'领取资格、实际减免及叠加条件待确认'});
+    }
+    return rows;
+  }
+  function renderConclusion(value={}) {
+    const report=presentationReport(value),base=value.baseline||{},price=report.baseline||{};
+    // MobileModel has already verified the current cart evidence and scope.
+    // An absent or stale editorial snapshot cannot hide that independent total.
+    // Its saving still requires agreement with this exact cart observation.
+    const verified=base.status==='verified'&&Number.isSafeInteger(base.amount_minor)&&base.amount_minor>=0&&!!base.evidence_ref;
+    const sameSnapshot=verified&&base.amount_minor===price.amount_minor&&base.evidence_ref===price.evidence_ref;
+    const saving=sameSnapshot&&Number.isSafeInteger(price.savings_minor)&&price.savings_minor>=0;
+    const basis=cleanClauses(base.checkout_condition).filter(part=>!/^平台按钮显示/.test(part)).join('；').replace(/尚未核实/g,'待确认');
+    const identity=report.identity?.status;
+    const note=identity==='mismatch'?'优惠商品与购物车可能不一致，暂不合并计算。':verified&&identity!=='match'?'合计已核实，商品与规格对应待确认。':!verified?'购物车金额待核实。':'';
+    return `<section class="offer-conclusion" data-ui-key="offer-conclusion" aria-label="核价结论"><div class="conclusion-amounts"><div class="conclusion-total"><span>当前待结算</span><strong>${verified?'¥'+money(base.amount_minor):'待核价'}</strong></div><div class="conclusion-saved"><span class="result-section-kicker">本单已省</span>${reveal(saving?'¥'+money(price.savings_minor):'金额待核','saving',saving?'conclusion-saving':'conclusion-saving is-pending')}</div></div>${note?reveal(note,'quote-status','conclusion-note'):''}${basis&&basis!==note?reveal(basis,'basis','conclusion-note'):''}</section>${renderInterpretation({...value,interpretation:report})}`;
+  }
+  function interpretationRow(row) {
+    const id=list(row.source_ids).join(':')||row.section+':'+row.title;
+    return `<article class="interpretation-row" data-ui-key="interpretation-row:${key(id)}">${row.title?reveal(row.title,id+':title','interpretation-title'):''}${row.description?reveal(row.description,id+':description'):''}${row.condition?reveal(row.condition,id+':condition','interpretation-condition'):''}</article>`;
   }
   function renderInterpretation(value) {
-    const report=value.interpretation, identity=report.identity||{}, mismatch=identity.status==='mismatch';
-    const warning=identity.status!=='match'?`<aside class="offer-identity" data-ui-key="offer-identity">${reveal(mismatch?'优惠页与购物车商品可能不一致':'商品对应关系待核实','identity-title','interpretation-title')}${reveal(mismatch?'先确认型号和规格，详情页权益暂不套用到这次购物车。':'购物车合计已保留；详情页优惠与勾选商品是否对应，仍需确认。','identity-body')}</aside>`:'';
-    const rows=list(report.rows), member=row=>{
+    const report=value.interpretation||presentationReport(value),rows=conciseRows(report);
+    const member=row=>{
       const cited=list(report.sources).filter(source=>list(row.source_ids).includes(source.id));
-      const content=[row.title,row.description,row.condition,...cited.flatMap(source=>[source.text,...list(source.originals)])].map(text).join('；');
-      // Acquisition offers belong with the membership decision; an existing
-      // member's coupon stays with that concrete saving opportunity.
+      const content=[row.title,row.description,row.condition,...cited.map(source=>source.text)].map(text).join('；');
       return /(?:开通|开卡|办理|购买|加入|新入会).{0,8}(?:PLUS|会员|省钱卡)|(?:PLUS|会员|省钱卡).{0,8}(?:开通|开卡|办理)|本单开卡/i.test(content);
     };
-    const section=(kind,title,items,empty='')=>`<section class="interpretation-section" data-ui-key="interpretation:${kind}"><h4>${title}${kind==='opportunities'?'<span class="interpretation-status">条件待核</span>':''}</h4>${empty?reveal(empty,kind+':intro','conclusion-note'):''}${items.map(row=>interpretationRow(row,report)).join('')}</section>`;
-    const opportunities=rows.filter(r=>r.section==='opportunities'&&!member(r));
-    const rewards=rows.filter(r=>r.section==='rewards');
-    const members=rows.filter(r=>r.section==='opportunities'&&member(r));
-    const restrictions=rows.filter(r=>r.section==='restrictions');
-    const rules=list(report.rules).filter(rule=>/^https:\/\/help\.jd\.com\//.test(rule.url||''));
-    const originalRows=[...list(report.sources),...list(report.price_components)].map(source=>{
-      const originals=[...new Set((list(source.originals).length?source.originals:[source.text]).filter(Boolean))];
-      return `<div class="interpretation-original">${source.title?`<strong>${esc(source.title)}</strong>`:''}${originals.map(s=>`<p>${esc(s)}</p>`).join('')}</div>`;
-    }).join('');
-    const evidence=`<details class="interpretation-source" data-ui-key="interpretation-originals"><summary>查看优惠原文<span aria-hidden="true">⌄</span></summary>${originalRows}${rules.length?`<div class="interpretation-rule-reference"><strong>平台规则参考</strong>${rules.map(rule=>`<p><a href="${esc(rule.url)}" target="_blank" rel="noopener noreferrer">${esc(rule.title)}</a> · 核对于 ${esc(rule.checked_at)}</p><p>${esc(rule.text)}</p><p>${esc(rule.scope)}</p>`).join('')}</div>`:''}<p>截图保存在下方「原文与取证记录」。</p></details>`;
-    const state=['waiting','pending'].includes(report.state)?'正在整理优惠说明，已核实金额可先查看。':report.state==='fallback'?'优惠解读暂不可用，已读取的金额和优惠仍保留。':'';
-    return `<section class="offer-interpretation" data-ui-key="offer-interpretation" aria-label="优惠解读">${state?`<p class="conclusion-note" role="status">${esc(state)}</p>`:''}${warning}${section('opportunities','还能怎么省',opportunities,'尚未确认可额外节省的金额。')}${section('rewards','积分与购后权益',rewards,rewards.length?'':'本次暂未读到积分与购后权益明细。')}${section('membership','需要开会员吗',members,text(report.membership))}${restrictions.length?section('restrictions','需要留意',restrictions):''}${report.coverage==='partial'?reveal('部分优惠条件尚未读全，未核实内容不计入省钱结论。','coverage','conclusion-note'):''}${evidence}</section>`;
+    const section=(kind,title,items)=>items.length?`<section class="interpretation-section" data-ui-key="interpretation:${kind}"><h4>${title}</h4>${items.map(row=>interpretationRow(row)).join('')}</section>`:'';
+    const opportunities=rows.filter(row=>row.section==='opportunities'&&!member(row));
+    const rewards=rows.filter(row=>row.section==='rewards');
+    const members=rows.filter(row=>row.section==='opportunities'&&member(row));
+    const restrictions=rows.filter(row=>row.section==='restrictions');
+    const points=row=>/京豆|积分|淘金币/.test(row.title);
+    const body=section('opportunities',report.identity?.status==='match'?'可再争取的优惠':'其他优惠待确认',opportunities)+section('rewards','返豆与积分',rewards.filter(points))+
+      section('benefits','其他购后权益',rewards.filter(row=>!points(row)))+section('membership','会员优惠',members)+section('restrictions','使用条件',restrictions);
+    if(!body)return '';
+    return `<section class="offer-interpretation" data-ui-key="offer-interpretation" aria-label="优惠结论">${body}</section>`;
   }
   function renderPolicySnapshot(value) {
     const rows = policies(value), review = Summary.rewardReview(value);
@@ -493,11 +594,12 @@
     // Display controls and a revealed prefix belong to ResultReveal. A task
     // snapshot must not replace them with the full sentence between ticks.
     if (current.hasAttribute('data-reveal-controls') && next.hasAttribute('data-reveal-controls')) return;
-    const managed = current.hasAttribute('data-reveal-managed');
+    const managed = current.hasAttribute('data-reveal-managed'), busy=current.getAttribute('aria-busy')==='true', pressed=current.classList.contains('is-pressed');
     const sameReveal = managed && current.getAttribute('data-reveal-key') === next.getAttribute('data-reveal-key') &&
       current.getAttribute('data-reveal-text') === next.getAttribute('data-reveal-text');
-    for (const attribute of [...current.attributes]) if (!next.hasAttribute(attribute.name) && !(current.tagName === 'DETAILS' && attribute.name === 'open') && !(managed && attribute.name === 'data-reveal-managed')) current.removeAttribute(attribute.name);
+    for (const attribute of [...current.attributes]) if (!next.hasAttribute(attribute.name) && !(current.tagName === 'DETAILS' && attribute.name === 'open') && !(managed && attribute.name === 'data-reveal-managed') && !(busy&&['aria-busy','disabled'].includes(attribute.name))) current.removeAttribute(attribute.name);
     for (const attribute of [...next.attributes]) if (current.getAttribute(attribute.name) !== attribute.value) current.setAttribute(attribute.name, attribute.value);
+    if(pressed)current.classList.add('is-pressed');
     if (sameReveal) return;
     if (['TEXTAREA','INPUT','SELECT'].includes(current.tagName) && current === current.ownerDocument.activeElement) return;
     const existing = [...current.childNodes], keyed = new Map(existing.filter(node => node.nodeType === 1 && node.getAttribute('data-ui-key')).map(node => [node.getAttribute('data-ui-key'), node]));

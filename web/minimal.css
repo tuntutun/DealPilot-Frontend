@@ -193,3 +193,24 @@ button:focus-visible,a:focus-visible{outline-color:#737373}
 .conversation-reading-hint{background:#fff;color:#68727a;font-size:10px}
 @media(max-width:350px){.chat-scroll{padding-left:14px;padding-right:14px}.chat-task .platform-result-content{padding:18px 16px}.offer-conclusion .conclusion-saving{font-size:31px}.conclusion-total strong{font-size:19px}}
 @media(max-height:480px){.chat-task .platform-result{max-height:180px;min-height:100px}}
+
+/* Result state changes share one quiet surface; only confirmed values get colour. */
+.conclusion-total{align-items:flex-start;padding:0;gap:9px}
+.conclusion-total strong{font-size:34px;line-height:1.25;letter-spacing:-1px}
+.conclusion-saved{text-align:right;padding-bottom:2px}
+.offer-conclusion .conclusion-saving{font-size:23px;letter-spacing:-.5px}
+.offer-conclusion .conclusion-saving.is-pending{font-size:12px;font-weight:400;letter-spacing:0;line-height:1.7}
+.result-product{margin-bottom:19px}
+.result-product h3{font-size:14px;margin-top:5px}
+.interpretation-section:last-child,.interpretation-row:last-child{margin-bottom:0}
+.interpretation-section{margin-bottom:22px}
+.interpretation-section h4{font-size:13px;margin-bottom:10px}
+.interpretation-row p{line-height:1.75;margin:5px 0}
+.offer-conclusion:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.conversation-track{transition:transform 180ms ease-out}
+.chat-scroll,.platform-result{scroll-behavior:auto;overflow-anchor:none}
+.chat-task-body{animation:result-expand 180ms ease-out}
+.chat-task-summary>button>.ic{transition:transform 180ms ease-out}
+@keyframes result-expand{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:350px){.conclusion-total strong{font-size:29px}.offer-conclusion .conclusion-saving{font-size:20px}.offer-conclusion .conclusion-saving.is-pending{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.conversation-track,.chat-task-summary>button>.ic{transition:none}.chat-task-body{animation:none}}
