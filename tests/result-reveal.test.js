@@ -95,7 +95,7 @@ class Node extends Target {
   constructor(attrs = {}, text = '') {
     super(); this.attrs = new Map(Object.entries(attrs)); this.textContent = text; this.hidden = false;
     this.scrollTop = 83; this.nodeType = 1; this.nodeName = this.tagName = 'P'; this.ownerDocument = {};
-    this.classes = new Set(); this.classList = {toggle: (name, on) => on ? this.classes.add(name) : this.classes.delete(name)};
+    this.classes = new Set(); this.classList = {contains:name=>this.classes.has(name),add:name=>this.classes.add(name),toggle: (name, on) => on ? this.classes.add(name) : this.classes.delete(name)};
     this.matches = new Map(); this.groups = new Map();
   }
   get attributes() { return [...this.attrs].map(([name, value]) => ({name, value})); }
