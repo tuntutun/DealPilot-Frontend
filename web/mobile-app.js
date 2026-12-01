@@ -129,6 +129,8 @@
   }
   function resultPage(page,t){
     const q=page.row;
+    const conclusion=q&&C.renderConclusion(benefitPurchase(q));
+    if(conclusion)return conclusion+`<button class="row-link result-detail-link" data-quote="${page.index}"><span>查看原文与取证记录</span>${I('chevron')}</button>`;
     if(!q)return `<div class="result-empty"><h3>${terminal(t)?'本次记录已保留':'结果会逐项出现在这里'}</h3><p>${terminal(t)?'尚无已核实的购物车金额。':'已读取的优惠先展示，购物车金额核实后补充。'}</p></div>${page.preview?C.renderPolicies(page.preview):''}`;
     return `<section class="${q.verified?'result-hero':'card quote-unverified'}" data-ui-key="price"><div class="result-section-kicker">核价结论</div><div class="row between"><span class="tag ${q.verified?'':'amber'}">${q.verified?I('check'):I('clock')}${esc(q.verified?'已核实'+(q.basket?'勾选合计':'购物车价'):'核价未完成')}</span><strong>${esc(q.platformLabel)}</strong></div><p>${esc(q.label||(q.basket?'整组待结算合计':'购物车价'))}</p>${q.verified?`<h1><small>¥</small>${money(q.amountMinor)}</h1>`:'<h2>等待核价</h2>'}<p>${esc(q.basket?`对应购物车勾选范围${Number.isInteger(q.selectedCount)?' · 已选 '+q.selectedCount+' 件':''}`:[q.configuration?(q.verified?'核验规格 · ':'已读取规格 · ')+q.configuration:'',q.quantity?'数量 '+q.quantity:'',q.shop].filter(Boolean).join(' · '))}</p><div class="quote-facts">${q.verified?'已抵扣的优惠不再重复扣减。':esc(q.verificationReason||'必要信息仍待确认，已采集内容会保留。')}</div>${q.purchase?.baseline?.checkout_condition||q.purchase?.baseline?.checkout_label?`<p class="checkout-note">${esc(q.purchase.baseline.checkout_condition||'平台结算入口：'+q.purchase.baseline.checkout_label)}</p>`:''}</section>${C.renderPolicies(benefitPurchase(q))}<button class="row-link result-detail-link" data-quote="${page.index}"><span>查看原文与取证记录</span>${I('chevron')}</button>`;
   }

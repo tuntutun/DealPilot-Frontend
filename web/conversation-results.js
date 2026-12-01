@@ -11,6 +11,7 @@
   let renderMemo=null;
   function purchase(row) {
     return {...row.purchase, observation_source: row.source, platform: row.platform,
+      interpretation: row.source?.interpretation || row.purchase?.interpretation,
       offer_rules: list(row.purchase?.offer_rules).length ? row.purchase.offer_rules : list(row.source?.offer_rules),
       offer_ledger: list(row.purchase?.offer_ledger).length ? row.purchase.offer_ledger : list(row.source?.offers)};
   }
@@ -369,9 +370,54 @@
     return list(row.displayNotes).map((note,index)=>`<p class="conversation-capture-note observation-disagreement" data-ui-key="disagreement:${index}">${esc(note)}</p>`).join('');
   }
   function renderPolicies(value) {
+    if (value.interpretation?.version === 1) return renderInterpretation(value);
     const previous=renderMemo;
     renderMemo={profiles:new Map(),coverage:new WeakMap()};
     try{return renderPolicySnapshot(value);}finally{renderMemo=previous;}
+  }
+
+  const money = value => (value / 100).toFixed(2);
+  function reveal(value, id, className = '') {
+    return `<p class="${className}" data-reveal-key="interpretation:${key(id)}" data-reveal-text="${esc(value)}">${esc(value)}</p>`;
+  }
+  function renderConclusion(value) {
+    const report = value.interpretation;
+    if (report?.version !== 1) return '';
+    // The existing frontend quote gate remains authoritative. Editorial output
+    // may not override a stale, mismatched, or unverified baseline.
+    const base = value.baseline || {}, price = report.baseline || {};
+    const verified = base.status === 'verified' && Number.isSafeInteger(base.amount_minor) && base.amount_minor >= 0 && base.amount_minor === price.amount_minor && base.evidence_ref === price.evidence_ref;
+    const saving = verified && Number.isSafeInteger(price.savings_minor) && price.savings_minor >= 0;
+    const title = saving ? `本单已优惠 ¥${money(price.savings_minor)}` : '本单已省金额尚未核实';
+    const platformLabel=({JD:'京东',TAOBAO:'淘宝',TAOBAO_FAMILY:'淘宝 / 天猫',TMALL:'天猫'})[value.platform]||'本平台';
+    return `<section class="offer-conclusion" data-ui-key="offer-conclusion" aria-label="核价结论"><span class="result-section-kicker">${esc(platformLabel)} · 购物车核价</span>${reveal(title,'saving','conclusion-saving')}<div class="conclusion-total"><span>当前勾选合计</span><strong>${verified ? '¥'+money(base.amount_minor) : '待核实'}</strong></div>${reveal(verified ? '已含平台抵扣，不再次扣减；最终支付以结算页面为准。' : '已保留优惠证据，购物车金额仍待核实。','basis','conclusion-note')}</section>${renderInterpretation(value)}`;
+  }
+  function renderInterpretation(value) {
+    const report=value.interpretation, sources=new Map(list(report.sources).map(s=>[s.id,s]));
+    const identity=report.identity||{}, mismatch=identity.status==='mismatch';
+    const warning=identity.status!=='match'?`<aside class="offer-identity" data-ui-key="offer-identity">${reveal(mismatch?'优惠页与购物车商品可能不一致':'商品对应关系待核实','identity-title','interpretation-title')}${reveal(mismatch?'先确认型号和规格。下面的详情页权益暂不套用到这次购物车。':'购物车合计已单独保留；详情页优惠能否用于当前勾选商品，还需确认。','identity-body')}</aside>`:'';
+    const groups=[['opportunities','还能怎么省'],['rewards','积分与购后权益'],['restrictions','使用限制'],['applied','页面已享优惠']];
+    const rows=list(report.rows);
+    const sections=groups.map(([kind,title])=>{
+      const items=rows.filter(r=>r.section===kind);
+      if(!items.length)return kind==='opportunities'?`<section class="interpretation-section" data-ui-key="interpretation:${kind}"><h4>${title}</h4>${reveal('尚未确认可额外节省的金额。','no-extra')}</section>`:'';
+      return `<section class="interpretation-section" data-ui-key="interpretation:${kind}"><h4>${title}</h4>${kind==='opportunities'?reveal('以下为已观测到的优惠机会，额外省钱金额尚未核实。','extra-boundary','conclusion-note'):''}${items.map(row=>{
+        const id=list(row.source_ids).join(':'), cited=list(row.source_ids).map(i=>sources.get(i)).filter(Boolean);
+        const refs=[...new Set(cited.flatMap(s=>list(s.evidence_refs)))];
+        const originals=[...new Set(cited.flatMap(s=>list(s.originals).length?s.originals:[s.text]).filter(Boolean))];
+        const reference=cited.find(s=>s.rule_reference_value)?.rule_reference_value;
+        const referenceText=reference?`参考抵扣价值 ¥${money(reference.amount_minor)}；${reference.label}`:'';
+        // Long originals are available on demand, while the first screen shows
+        // the interpretation. Source text is never injected as HTML.
+        const description=sourceProfile(row.description).compact===sourceProfile(row.title).compact?'':text(row.description), preview=report.state==='ready'?description:description.slice(0,150)+(description.length>150?'…':'');
+        const qualifiers=list(row.source_conditions).map((term,index)=>reveal('原文条件：'+term,id+':qualifier:'+index,'interpretation-condition')).join('');
+        return `<article class="interpretation-row" data-ui-key="interpretation-row:${key(id)}">${reveal(row.title,id+':title','interpretation-title')}${preview?reveal(preview,id+':description'):''}${row.condition?reveal('条件：'+row.condition,id+':condition','interpretation-condition'):''}${qualifiers}${referenceText?reveal(referenceText,id+':value','interpretation-condition'):''}<details class="interpretation-source" data-ui-key="interpretation-source:${key(id)}"><summary>原文与依据${refs.length?' · '+refs.length+' 张截图':''}</summary>${originals.map(s=>`<p>${esc(s)}</p>`).join('')}<p class="conclusion-note">截图保存在下方「原文与取证记录」。</p></details></article>`;
+      }).join('')}</section>`;
+    }).join('');
+    const rules=list(report.rules).filter(rule=>/^https:\/\/help\.jd\.com\//.test(rule.url||''));
+    const ruleDetails=rules.length?`<details class="interpretation-source" data-ui-key="interpretation-rules"><summary>平台规则参考 · ${rules.length} 项</summary>${rules.map(rule=>`<p><a href="${esc(rule.url)}" target="_blank" rel="noopener noreferrer">${esc(rule.title)}</a> · 核对于 ${esc(rule.checked_at)}</p><p>${esc(rule.text)}</p><p class="conclusion-note">${esc(rule.scope)}</p>`).join('')}</details>`:'';
+    const state=['waiting','pending'].includes(report.state)?'正在整理优惠解读，已核实金额可先查看。':report.state==='fallback'?'暂未完成优惠解读，以下保留已读取的基础内容。':'';
+    return `<section class="offer-interpretation" data-ui-key="offer-interpretation" aria-label="优惠解读">${state?`<p class="conclusion-note" role="status">${state}</p>`:''}${warning}${sections}<section class="interpretation-section" data-ui-key="interpretation:membership"><h4>需要开会员吗</h4>${reveal(report.membership,'membership')}</section>${report.coverage==='partial'?reveal('部分优惠条件尚未读全，未核实的内容不计入省钱结论。','coverage','conclusion-note'):''}${ruleDetails}</section>`;
   }
   function renderPolicySnapshot(value) {
     const rows = policies(value), review = Summary.rewardReview(value);
@@ -459,5 +505,5 @@
     }
     for (const child of [...current.childNodes]) if (!used.has(child)) current.removeChild(child);
   }
-  return {purchase, policies, observedRows, renderPolicies, renderRevealControls, swipeIndex, patchNode};
+  return {purchase, policies, observedRows, renderPolicies, renderConclusion, renderRevealControls, swipeIndex, patchNode};
 });

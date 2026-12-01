@@ -1,0 +1,743 @@
+{
+  "platform": "JD",
+  "title": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+  "detail_facts": {
+    "title": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+    "shop": null,
+    "subsidies": [
+      {
+        "text": "¥4798，政府补贴价",
+        "state": "是否已使用未知"
+      },
+      {
+        "text": "政府补贴价，¥4798",
+        "state": "是否已使用未知"
+      },
+      {
+        "text": "政府补贴已减500",
+        "state": "是否已使用未知"
+      }
+    ],
+    "visible_attributes": [],
+    "subsidy_offers": [
+      {
+        "text": "政府补贴已减500",
+        "state": "AUTO_APPLIED",
+        "source_text": "政府补贴已减500",
+        "applied": "APPLIED",
+        "stacking": "UNKNOWN",
+        "amount_minor": 50000,
+        "threshold_minor": null,
+        "percent_off": null,
+        "kind": "SUBSIDY",
+        "scope": "UNKNOWN",
+        "available": true,
+        "label": "政府补贴已减500",
+        "type": "SUBSIDY",
+        "condition": "政府补贴已减500",
+        "evidence_ref": "2fa5b99627db4fdf80bfc259318cc5c3",
+        "application": "applied",
+        "checks": [
+          "AMOUNT_FROM_TEXT"
+        ],
+        "verification": "image_verified",
+        "source_surface": "product_detail"
+      }
+    ],
+    "subsidy_issues": [
+      {
+        "source": "native",
+        "text": "¥4798，政府补贴价",
+        "reason": "not_visible_in_saved_image",
+        "ref": "2fa5b99627db4fdf80bfc259318cc5c3"
+      },
+      {
+        "source": "native",
+        "text": "政府补贴价，¥4798",
+        "reason": "not_visible_in_saved_image",
+        "ref": "2fa5b99627db4fdf80bfc259318cc5c3"
+      }
+    ],
+    "benefit_offers": []
+  },
+  "cart_frame_ref": "70f756ffe6e1497dbc52232078c938b4",
+  "offer_coverage": "partial",
+  "offer_rules": [
+    {
+      "id": "c0b3216283785cd3d12e",
+      "kind": "price_estimate",
+      "source_text": "以上仅为初步预估,不代表最终价格,点击查看规则 (0",
+      "scope": "section",
+      "scope_label": "本面板价格说明",
+      "applies_to_text": "以上优惠",
+      "verification": "image_observed",
+      "evidence_origin": "saved_image_ocr",
+      "evidence_binding": "ocr_offer_rule_region",
+      "evidence_ref": "91b9ea846ad7458881fc3786dab3c1b7",
+      "evidence_refs": [
+        "91b9ea846ad7458881fc3786dab3c1b7"
+      ],
+      "evidence_bounds": [
+        154,
+        2194,
+        1120,
+        2239
+      ],
+      "coordinate_space": "pixels"
+    }
+  ],
+  "cart": {
+    "threshold_promotions": {
+      "promotions": [],
+      "discount_summary": [
+        {
+          "text": "共减¥500.00 |明组へ",
+          "amount_minor": 50000,
+          "evidence_ref": "70f756ffe6e1497dbc52232078c938b4",
+          "evidence_bounds": [
+            583,
+            2656,
+            908,
+            2689
+          ],
+          "verification": "image_only"
+        }
+      ],
+      "discount_total_minor": 50000
+    },
+    "selected_items": []
+  },
+  "purchase": {
+    "baseline": {
+      "id": "current_selection",
+      "label": "你勾选的待结算商品合计",
+      "status": "verified",
+      "amount_minor": 699800,
+      "price_basis": "user_selected_cart_total",
+      "evidence_ref": "70f756ffe6e1497dbc52232078c938b4",
+      "observed_at": "2026-12-01T01:21:51.030+00:00",
+      "product": null,
+      "configuration": null,
+      "quantity": null,
+      "shop": null,
+      "checkout_label": "去结算(1)",
+      "checkout_condition": null,
+      "extra_spend_minor": 0,
+      "savings_minor": null,
+      "selected_count": 1,
+      "items": [],
+      "item_details_complete": false,
+      "observing": false
+    },
+    "offer_ledger": [
+      {
+        "label": "返京豆",
+        "source_text": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+        "text": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+        "fact_id": "7d422ebd00b6b5efe7c1",
+        "type": "COINS",
+        "benefit_type": "points",
+        "application": "observed",
+        "applied": "UNKNOWN",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "PLATFORM",
+        "stacking": "UNKNOWN",
+        "reward": {
+          "quantity": 239,
+          "unit": "京豆",
+          "quantity_basis": "up_to",
+          "status": "conditional",
+          "direction": "earned",
+          "program": "京豆",
+          "condition": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e",
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "evidence_ref": "91b9ea846ad7458881fc3786dab3c1b7",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e",
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ],
+        "verification": "image_verified",
+        "condition": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。"
+      },
+      {
+        "label": "国家贴息白条12期免息",
+        "source_text": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+        "text": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+        "fact_id": "99e30b15adfa9b4a52d6",
+        "type": "PAYMENT",
+        "benefit_type": "financing_benefit",
+        "application": "conditional",
+        "applied": "CONDITIONAL",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "PLATFORM",
+        "stacking": "UNKNOWN",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e"
+          ]
+        },
+        "evidence_ref": "14beb19f0380425f829800c81db5787e",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ],
+        "verification": "image_verified",
+        "condition": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买"
+      },
+      {
+        "label": "单件限购优惠",
+        "source_text": "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准",
+        "text": "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准",
+        "fact_id": "9bd7feba6b6cd1e60b55",
+        "type": "OTHER",
+        "benefit_type": "cash_discount",
+        "application": "observed",
+        "applied": "UNKNOWN",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "ITEM",
+        "stacking": "UNKNOWN",
+        "evidence_ref": "14beb19f0380425f829800c81db5787e",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e",
+          "1d79e38c02d44dbea94c8c934267b981",
+          "3591f5d4629e4e08b506e76e04ca144b"
+        ],
+        "verification": "image_verified",
+        "condition": "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准"
+      },
+      {
+        "label": "下单返9折券",
+        "source_text": "下单返9折券；实付满1元，收货后返满1打9折券，先到先得，点击跳转活动落地页（仅app可跳转）",
+        "text": "下单返9折券；实付满1元，收货后返满1打9折券，先到先得，点击跳转活动落地页（仅app可跳转）",
+        "fact_id": "001045c9e984286421c8",
+        "type": "PERCENT_DISCOUNT",
+        "benefit_type": "later_reward",
+        "application": "conditional",
+        "applied": "CONDITIONAL",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "PLATFORM",
+        "stacking": "UNKNOWN",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "实付满1元",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "evidence_ref": "91b9ea846ad7458881fc3786dab3c1b7",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ],
+        "verification": "image_verified",
+        "condition": "实付满1元"
+      },
+      {
+        "label": "换购",
+        "source_text": "换购；购买1件可优惠换购热销商品",
+        "text": "换购；购买1件可优惠换购热销商品",
+        "fact_id": "635949b98a5c7d94815b",
+        "type": "OTHER",
+        "benefit_type": "gift",
+        "application": "observed",
+        "applied": "UNKNOWN",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "ITEM",
+        "stacking": "UNKNOWN",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "购买1件",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e",
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "evidence_ref": "91b9ea846ad7458881fc3786dab3c1b7",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e",
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ],
+        "verification": "image_verified",
+        "condition": "购买1件"
+      },
+      {
+        "label": "旧换新专属补贴",
+        "source_text": "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴",
+        "text": "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴",
+        "fact_id": "623f596d970b2a6c4707",
+        "type": "TRADE_IN",
+        "benefit_type": "cash_discount",
+        "application": "observed",
+        "applied": "UNKNOWN",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "ITEM",
+        "stacking": "UNKNOWN",
+        "evidence_ref": "14beb19f0380425f829800c81db5787e",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ],
+        "verification": "image_verified",
+        "condition": "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴"
+      },
+      {
+        "label": "政府补贴已减500",
+        "source_text": "政府补贴已减500",
+        "text": "政府补贴已减500",
+        "fact_id": "fc3e79c82a4e09679cff",
+        "type": "SUBSIDY",
+        "benefit_type": "cash_discount",
+        "application": "applied",
+        "applied": "APPLIED",
+        "state": "AUTO_APPLIED",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "scope": "UNKNOWN",
+        "stacking": "UNKNOWN",
+        "evidence_ref": "2fa5b99627db4fdf80bfc259318cc5c3",
+        "evidence_refs": [
+          "2fa5b99627db4fdf80bfc259318cc5c3"
+        ],
+        "verification": "image_verified",
+        "condition": "政府补贴已减500"
+      },
+      {
+        "label": "京豆奖励",
+        "source_text": "返京豆京东购物返京豆,订单完成后最高可返 239京豆。特殊；渠道订单不参与购物返豆,以单实际返豆为准。",
+        "text": "返京豆京东购物返京豆,订单完成后最高可返 239京豆。特殊；渠道订单不参与购物返豆,以单实际返豆为准。",
+        "fact_id": "129649b138056410c23e",
+        "benefit_type": "points",
+        "application": "observed",
+        "applied": "CONDITIONAL",
+        "state": "UNKNOWN",
+        "applied_in": "detail_display",
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "reward": {
+          "quantity": 239,
+          "unit": "京豆",
+          "quantity_basis": "up_to",
+          "status": "conditional",
+          "direction": "earned",
+          "program": "京豆",
+          "condition": "返京豆京东购物返京豆,订单完成后最高可返 239京豆。特殊；渠道订单不参与购物返豆,以单实际返豆为准。",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "1d79e38c02d44dbea94c8c934267b981",
+            "3591f5d4629e4e08b506e76e04ca144b"
+          ]
+        },
+        "evidence_ref": "3591f5d4629e4e08b506e76e04ca144b",
+        "evidence_refs": [
+          "1d79e38c02d44dbea94c8c934267b981",
+          "3591f5d4629e4e08b506e76e04ca144b"
+        ],
+        "verification": "image_observed",
+        "condition": "返京豆京东购物返京豆,订单完成后最高可返 239京豆。特殊；渠道订单不参与购物返豆,以单实际返豆为准。"
+      }
+    ]
+  },
+  "interpretation": {
+    "version": 1,
+    "platform": "JD",
+    "baseline": {
+      "amount_minor": 699800,
+      "savings_minor": 50000,
+      "evidence_ref": "70f756ffe6e1497dbc52232078c938b4"
+    },
+    "identity": {
+      "status": "unknown",
+      "reason": "优惠与购物车是否为同一商品、规格仍待核实"
+    },
+    "sources": [
+      {
+        "id": "offer-1d550a3663cd6174",
+        "section": "rewards",
+        "text": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+        "title": "返京豆",
+        "verification": "image_verified",
+        "application": "observed",
+        "applied_in": "detail_display",
+        "reward": {
+          "quantity": 239,
+          "unit": "京豆",
+          "quantity_basis": "up_to",
+          "status": "conditional",
+          "direction": "earned",
+          "program": "京豆",
+          "condition": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e",
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7",
+          "14beb19f0380425f829800c81db5787e",
+          "3591f5d4629e4e08b506e76e04ca144b",
+          "1d79e38c02d44dbea94c8c934267b981"
+        ],
+        "originals": [
+          "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+          "返京豆京东购物返京豆,订单完成后最高可返 239京豆。特殊；渠道订单不参与购物返豆,以单实际返豆为准。"
+        ],
+        "rule_reference_value": {
+          "amount_minor": 239,
+          "rule_id": "jd.beans.redemption.20261201",
+          "label": "按页面最高数量折算，实际到账为准；按通用比例折算；不计入本单省钱，不代表可立即使用"
+        }
+      },
+      {
+        "id": "offer-f39daa3940c7bd9c",
+        "section": "opportunities",
+        "text": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+        "title": "国家贴息白条12期免息",
+        "verification": "image_verified",
+        "application": "conditional",
+        "applied_in": "detail_display",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e"
+          ]
+        },
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ],
+        "originals": [
+          "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买"
+        ]
+      },
+      {
+        "id": "offer-459be9daea060586",
+        "section": "restrictions",
+        "text": "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准",
+        "title": "单件限购优惠",
+        "verification": "image_verified",
+        "application": "observed",
+        "applied_in": "detail_display",
+        "reward": {},
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e",
+          "1d79e38c02d44dbea94c8c934267b981",
+          "3591f5d4629e4e08b506e76e04ca144b"
+        ],
+        "originals": [
+          "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准"
+        ]
+      },
+      {
+        "id": "offer-d1b65939013a1c98",
+        "section": "rewards",
+        "text": "下单返9折券；实付满1元，收货后返满1打9折券，先到先得，点击跳转活动落地页（仅app可跳转）",
+        "title": "下单返9折券",
+        "verification": "image_verified",
+        "application": "conditional",
+        "applied_in": "detail_display",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "实付满1元",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ],
+        "originals": [
+          "下单返9折券；实付满1元，收货后返满1打9折券，先到先得，点击跳转活动落地页（仅app可跳转）"
+        ]
+      },
+      {
+        "id": "offer-430dc43bf08c4dc3",
+        "section": "rewards",
+        "text": "换购；购买1件可优惠换购热销商品",
+        "title": "换购",
+        "verification": "image_verified",
+        "application": "observed",
+        "applied_in": "detail_display",
+        "reward": {
+          "quantity": null,
+          "unit": null,
+          "quantity_basis": "unknown",
+          "status": "conditional",
+          "direction": "unknown",
+          "program": null,
+          "condition": "购买1件",
+          "expiry_text": null,
+          "redemption_text": null,
+          "cash_equivalent_minor": null,
+          "evidence_refs": [
+            "14beb19f0380425f829800c81db5787e",
+            "91b9ea846ad7458881fc3786dab3c1b7"
+          ]
+        },
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7",
+          "14beb19f0380425f829800c81db5787e"
+        ],
+        "originals": [
+          "换购；购买1件可优惠换购热销商品"
+        ]
+      },
+      {
+        "id": "offer-ff3355fecfbb13be",
+        "section": "opportunities",
+        "text": "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴",
+        "title": "旧换新专属补贴",
+        "verification": "image_verified",
+        "application": "observed",
+        "applied_in": "detail_display",
+        "reward": {},
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ],
+        "originals": [
+          "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴"
+        ]
+      },
+      {
+        "id": "offer-823f878d87385463",
+        "section": "applied",
+        "text": "政府补贴已减500",
+        "title": "政府补贴已减500",
+        "verification": "image_verified",
+        "application": "applied",
+        "applied_in": "detail_display",
+        "reward": {},
+        "product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+        "shop": null,
+        "evidence_refs": [
+          "2fa5b99627db4fdf80bfc259318cc5c3"
+        ],
+        "originals": [
+          "政府补贴已减500"
+        ]
+      },
+      {
+        "id": "rule-027c803ddcbbd83e",
+        "section": "restrictions",
+        "text": "以上仅为初步预估,不代表最终价格,点击查看规则 (0",
+        "title": "使用限制",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ],
+        "originals": [
+          "以上仅为初步预估,不代表最终价格,点击查看规则 (0"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "jd.beans.redemption.20261201",
+        "platform": "JD",
+        "topics": [
+          "京豆"
+        ],
+        "source_type": "official_help",
+        "title": "京豆使用说明",
+        "url": "https://help.jd.com/user/issue/167-4215.html",
+        "checked_at": "2026-12-01",
+        "review_until": "2026-12-31",
+        "effective_from": null,
+        "effective_to": null,
+        "scope": "平台通用说明；不证明本账号、本商品或本订单适用",
+        "text": "京豆按100:1抵扣现金金额，也可兑换权益。实物订单有品类排除，含政府补贴、政府消费券补贴商品；可用数量、比例及账号条件以结算页面为准。购后返豆与当前已有京豆分别看待。",
+        "rate_minor_per_point": 1
+      }
+    ],
+    "coverage": "partial",
+    "additional_savings_minor": null,
+    "membership": "尚未核实会员费用和本单额外优惠，暂不能判断是否值得开通或几单回本。",
+    "detail_product": "小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB   自营  小米（MI）小米 17 Max 第五代骁龙8 &至尊 徕卡2亿主摄 8000mAh大电池 晴空蓝 16GB+512GB 5G手机",
+    "cart_items": [],
+    "state": "fallback",
+    "rows": [
+      {
+        "source_ids": [
+          "offer-1d550a3663cd6174"
+        ],
+        "section": "rewards",
+        "title": "返京豆",
+        "description": "返京豆；京东购物返京豆，订单完成后最高可返239京豆。特殊渠道订单不参与购物返豆，以订单实际返豆为准。",
+        "condition": "",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7",
+          "14beb19f0380425f829800c81db5787e",
+          "3591f5d4629e4e08b506e76e04ca144b",
+          "1d79e38c02d44dbea94c8c934267b981"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-f39daa3940c7bd9c"
+        ],
+        "section": "opportunities",
+        "title": "国家贴息白条12期免息",
+        "description": "国家贴息；免息；白条优惠；享国家消费贴息优惠，白条12期免息，最高省息费456元；白条购买",
+        "condition": "",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-459be9daea060586"
+        ],
+        "section": "restrictions",
+        "title": "单件限购优惠",
+        "description": "限购；购买至少1件时可享受单件价¥5298，超出数量以结算价为准",
+        "condition": "",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e",
+          "1d79e38c02d44dbea94c8c934267b981",
+          "3591f5d4629e4e08b506e76e04ca144b"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-d1b65939013a1c98"
+        ],
+        "section": "rewards",
+        "title": "下单返9折券",
+        "description": "下单返9折券；实付满1元，收货后返满1打9折券，先到先得，点击跳转活动落地页（仅app可跳转）",
+        "condition": "",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-430dc43bf08c4dc3"
+        ],
+        "section": "rewards",
+        "title": "换购",
+        "description": "换购；购买1件可优惠换购热销商品",
+        "condition": "",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7",
+          "14beb19f0380425f829800c81db5787e"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-ff3355fecfbb13be"
+        ],
+        "section": "opportunities",
+        "title": "旧换新专属补贴",
+        "description": "旧换新补贴；购此商品后30天内回收旧品享至高¥1000专属补贴",
+        "condition": "",
+        "evidence_refs": [
+          "14beb19f0380425f829800c81db5787e"
+        ]
+      },
+      {
+        "source_ids": [
+          "offer-823f878d87385463"
+        ],
+        "section": "applied",
+        "title": "政府补贴已减500",
+        "description": "政府补贴已减500",
+        "condition": "",
+        "evidence_refs": [
+          "2fa5b99627db4fdf80bfc259318cc5c3"
+        ]
+      },
+      {
+        "source_ids": [
+          "rule-027c803ddcbbd83e"
+        ],
+        "section": "restrictions",
+        "title": "使用限制",
+        "description": "以上仅为初步预估,不代表最终价格,点击查看规则 (0",
+        "condition": "",
+        "evidence_refs": [
+          "91b9ea846ad7458881fc3786dab3c1b7"
+        ]
+      }
+    ]
+  }
+}
