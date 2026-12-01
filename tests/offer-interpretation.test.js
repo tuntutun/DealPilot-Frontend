@@ -7,9 +7,9 @@ const fixture = () => C.purchase({source:structuredClone(report),platform:'JD',p
 
 test('real cart conclusion is first, with the saved total and saving once',()=>{
   const value=fixture(), html=C.renderConclusion(value);
-  assert.ok(html.indexOf('本单已优惠') < html.indexOf('还能怎么省'));
+  assert.ok(html.indexOf('本单已省') < html.indexOf('还能怎么省'));
   assert.ok(html.indexOf('6998.00') < html.indexOf('还能怎么省'));
-  assert.match(html,/本单已优惠 ¥500\.00/);
+  assert.match(html,/conclusion-saving[^>]*data-reveal-text="¥500\.00"/);
   assert.doesNotMatch(html,/¥6498|¥5978|478京豆/);
   assert.equal(value.interpretation.sources.filter(s=>s.reward?.unit==='京豆').length,1);
   assert.match(html,/参考抵扣价值 ¥2\.39/);
@@ -22,8 +22,8 @@ test('model commentary cannot make a stale or unverified amount look verified',(
   for(const patch of [{status:'pending'},{amount_minor:600000},{evidence_ref:'other'}]){
     const value=fixture(); Object.assign(value.baseline,patch);
     const html=C.renderConclusion(value);
-    assert.match(html,/当前勾选合计<\/span><strong>待核实/);
-    assert.doesNotMatch(html,/本单已优惠 ¥500/);
+    assert.match(html,/待结算合计<\/span><strong>待核实/);
+    assert.doesNotMatch(html,/conclusion-saving[^>]*data-reveal-text="¥500/);
   }
 });
 test('identity mismatch precedes conditional offers, membership remains undecided',()=>{
@@ -44,4 +44,13 @@ test('legacy records preserve their existing renderer, and the mobile page opts 
   assert.equal(C.renderConclusion(value),''); assert.match(C.renderPolicies(value),/优惠明细/);
   const app=fs.readFileSync(require.resolve('../web/mobile-app.js'),'utf8');
   assert.match(app,/C\.renderConclusion\(benefitPurchase\(q\)\)/);
+});
+
+test('membership acquisition is grouped from cited evidence without moving existing-member coupons',()=>{
+  const value=fixture();
+  value.interpretation.sources=[{id:'new-member',text:'开通PLUS可享本单优惠500'},{id:'existing-member',text:'PLUS会员专享券 满100减10'}];
+  value.interpretation.rows=[{section:'opportunities',title:'本单再享优惠',source_ids:['new-member']},{section:'opportunities',title:'PLUS会员专享券',source_ids:['existing-member']}];
+  const html=C.renderConclusion(value),membership=html.indexOf('需要开会员吗');
+  assert.ok(html.indexOf('本单再享优惠')>membership);
+  assert.ok(html.indexOf('PLUS会员专享券')<membership);
 });

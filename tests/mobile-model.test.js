@@ -275,3 +275,39 @@ test('missing payloads safely produce no prices or actionable invitations', () =
     assert.equal(M.stage(t), 0);
   }
 });
+
+
+test('live guide retains editorial output only for the same saved cart and offers',()=>{
+  const report=structuredClone(require('./fixtures/offer-interpretation-087.json'));
+  const guide=structuredClone(report);delete guide.interpretation;
+  const task={status:'COMPLETED',context:{guided:guide,runtime:{side:'SOURCE'},platform_reports:{source:report}}};
+  const model=require('../web/mobile-model');
+  assert.equal(model.purchase(task)[0].source.interpretation,report.interpretation);
+  for(const patch of [{amount_minor:700000},{status:'pending'},{price_basis:'cart_selected_total'}]){
+    Object.assign(guide.purchase.baseline,report.purchase.baseline,patch);
+    assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  }
+  Object.assign(guide.purchase.baseline,report.purchase.baseline);
+  guide.cart_frame_ref='new-frame';
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  guide.cart_frame_ref=report.cart_frame_ref;guide.quote_pending=true;
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  delete guide.quote_pending;
+  guide.purchase.offer_ledger=[{text:'new ledger fact'}];
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  guide.purchase.offer_ledger=structuredClone(report.purchase.offer_ledger);
+  guide.purchase.offer_rules=[{text:'new rule'}];
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  delete guide.purchase.offer_rules;
+  guide.cart.threshold_promotions.discount_total_minor=60000;
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  guide.cart=structuredClone(report.cart);
+  guide.offer_coverage='new-coverage';
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  guide.offer_coverage=report.offer_coverage;
+  assert.equal(model.purchase(task)[0].source.interpretation,report.interpretation);
+  guide.offers=[{source_text:'new offer'}];
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+  guide.offers=report.offers;guide.purchase.baseline.evidence_ref='new-cart';
+  assert.equal(model.purchase(task)[0].source.interpretation,undefined);
+});

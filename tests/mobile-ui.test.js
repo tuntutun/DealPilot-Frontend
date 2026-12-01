@@ -770,3 +770,31 @@ test('deleting one task retains reveal markers shared by a surviving conversatio
   h.state.tasks=[...tasks.values()];h.state.batchSelection=new Set(['a']);h.actions['confirm-batch-delete']();await h.actions['delete-batch']();
   assert.ok(forgotten.includes('a'));assert.ok(!forgotten.includes('shared'));
 });
+
+
+test('saved editorial result reaches the shipped controller without waiting for its role',async()=>{
+  const saved=require('./fixtures/offer-interpretation-087.json');
+  for(const stage of ['ready','pending','fallback']){
+    const report=structuredClone(saved);report.interpretation.state=stage;
+    const task={id:'editorial-controller',status:'COMPLETED',platform:'JD',input:{text:'测试核价'},
+      context:{guided:{step:'completed',platform:'JD'},runtime:{side:'SOURCE'},platform_reports:{source:report}}};
+    const h=await harness();h.attach(task);h.render(true);const html=h.html();
+    assert.match(html,/offer-conclusion/);assert.match(html,/¥6998\.00/);
+    assert.match(html,/conclusion-saving[^>]*data-reveal-text="¥500\.00"/);
+    assert.ok(html.indexOf('本单已省')<html.indexOf('还能怎么省'));
+    assert.equal((html.match(/data-ui-key="interpretation-originals"/g)||[]).length,1);
+    assert.doesNotMatch(html,/class="conversation-policies"/);
+    assert.equal(h.posts().length,0,'rendering does not rerun shopping or output roles');
+  }
+});
+
+test('pending cart guidance shows the requested action instead of a mixed-platform offer dump',async()=>{
+  const h=await harness(),task=demand();task.status='PAUSED';task.phase='CART';
+  task.context.guided={step:'cart_select',platform:'JD'};
+  task.manual_request={type:'guided_shop',title:'待结算合计尚未读全',retry_choice:'confirm_cart',
+    base_instructions:'请让购物车底部合计可见后继续。',
+    instructions:'请让购物车底部合计可见后继续。\n已保留可见优惠：混杂的满减与京豆长摘要',buttons:[]};
+  h.attach(task);h.render(true);
+  assert.match(h.html(),/请让购物车底部合计可见后继续/);
+  assert.doesNotMatch(h.html(),/混杂的满减与京豆长摘要/);
+});

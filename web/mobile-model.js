@@ -173,7 +173,27 @@
       // In particular, an empty live report map must not revive an old result map.
       const reports = {...object(has(context, 'platform_reports') ? context.platform_reports : result.platform_reports)};
       const activeSide = String(object(context.runtime).side || task.side || '').toLowerCase();
-      if (['source', 'target'].includes(activeSide) && has(object(guide.purchase), 'baseline')) reports[activeSide] = guide;
+      if (['source', 'target'].includes(activeSide) && has(object(guide.purchase), 'baseline')) {
+        const saved=object(reports[activeSide]), interpretation=saved.interpretation;
+        const ref=text(object(guide.purchase.baseline).evidence_ref);
+        // Live cart facts remain authoritative. Reattach only the completed
+        // report's explanation of this exact cart and offer snapshot.
+        const currentBase=guide.purchase.baseline,savedBase=saved.purchase?.baseline||{};
+        const sameSnapshot=normalizeGuided(guide,activeSide,task)?.verified&&
+          interpretation?.version===1&&currentBase.status===savedBase.status&&
+          currentBase.amount_minor===savedBase.amount_minor&&currentBase.amount_minor===interpretation.baseline?.amount_minor&&
+          currentBase.price_basis===savedBase.price_basis&&text(guide.cart_frame_ref)===text(saved.cart_frame_ref)&&
+          ref&&ref===text(savedBase.evidence_ref)&&ref===text(interpretation.baseline?.evidence_ref)&&
+          ['offers','offer_rules','offer_evidence'].every(field=>JSON.stringify(guide[field]||[])===JSON.stringify(saved[field]||[]))&&
+          ['offer_ledger','offer_rules','cart_promotions','offer_capture'].every(field=>
+            JSON.stringify(guide.purchase?.[field]??null)===JSON.stringify(saved.purchase?.[field]??null))&&
+          ['offer_coverage','offer_status','offer_capture','detail_facts','title'].every(field=>
+            JSON.stringify(guide[field]??null)===JSON.stringify(saved[field]??null))&&
+          JSON.stringify(guide.cart?.threshold_promotions??null)===JSON.stringify(saved.cart?.threshold_promotions??null)&&
+          ['items','product','configuration','quantity','shop'].every(field=>
+            JSON.stringify(currentBase[field]??null)===JSON.stringify(savedBase[field]??null));
+        reports[activeSide] = sameSnapshot ? {...guide,interpretation} : guide;
+      }
       for (const [side, report] of Object.entries(reports)) {
         let current = report;
         if (side === activeSide && guide.quote_pending === true && !has(object(guide.purchase), 'baseline')) current = {...object(report), quote_pending: true};
