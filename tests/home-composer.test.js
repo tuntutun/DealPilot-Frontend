@@ -36,8 +36,13 @@ test('mounting the same native input preserves Chinese composition and listens t
   vm.createContext(window);vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/home-composer.js'),'utf8'),window);
   window.HomeComposer.mount();document.activeElement=node;nodeEvents.compositionstart();window.HomeComposer.mount();
   assert.equal(window.HomeComposer.isComposing(),true);
+  assert.equal(classes['input-mode'],true,'focus shows the compact checklist even before IME resize');
   window.innerHeight=410;window.visualViewport.height=410;events['viewport:resize']();frames.shift()();
   assert.equal(properties['--home-visible-height'],'410px');assert.equal(classes['keyboard-open'],true);
+  node.value='只要黑色';window.innerHeight=800;window.visualViewport.height=800;window.HomeComposer.syncViewport();
+  assert.equal(classes['input-mode'],false,'dismissing IME restores the checklist without requiring blur');
+  assert.equal(node.value,'只要黑色');assert.equal(window.HomeComposer.isComposing(),true);
+  nodeEvents.pointerdown();window.HomeComposer.syncViewport();assert.equal(classes['input-mode'],true,'tapping a still-focused textarea opens the compact flow again');
   nodeEvents.compositionend();assert.equal(window.HomeComposer.isComposing(),false);
   assert.ok(events['dealpilot:insets']);assert.ok(events['viewport:scroll']);
 });

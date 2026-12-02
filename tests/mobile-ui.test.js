@@ -808,3 +808,29 @@ test('the comparison hint follows the model instead of hard-coding an identity w
     assert.doesNotMatch(html,/同款规格待确认 · 左右切换平台/);
   }finally{MobileModel.comparison=original;}
 });
+
+test('approved home checklist stays neutral until the existing task is submitted',async()=>{
+  const h=await harness();h.render(true);
+  assert.match(h.html(),/<h1>商品比价<\/h1>/);
+  for(const text of ['由你选择并进入商品详情','DP 读取优惠与使用条件','你选规格、加购勾选，DP 核价'])assert.ok(h.html().includes(text));
+  assert.doesNotMatch(h.html(),/这次，想买什么|aria-current="step"/);
+  assert.equal(h.posts().length,0);
+  h.attach(demand());h.render(true);assert.doesNotMatch(h.html(),/class="home-flow"/);
+  assert.match(h.html(),/id="demand"/);
+});
+
+test('platform switching restores each outer reading position without scrolling inner result panes',async()=>{
+  const h=await harness();h.attach(structuredClone(quoteSourceFixture));h.render(true);
+  const chat={scrollTop:210,scrollHeight:1400,clientHeight:600};
+  const frame={dataset:{conversationTask:h.state.task.id}};
+  const panes=['source','target'].map(key=>({dataset:{platformKey:key},scrollTop:0,inert:false,setAttribute(){}}));
+  const app=h.elements.get('app');
+  app.querySelector=query=>query==='.chat-scroll'?chat:query==='.task-conversation'?frame:null;
+  app.querySelectorAll=query=>query==='.platform-result'?panes:[];
+  h.selectResult('target');assert.equal(chat.scrollTop,210);chat.scrollTop=380;
+  h.selectResult('source');assert.equal(chat.scrollTop,210);
+  h.selectResult('target');assert.equal(chat.scrollTop,380);
+  assert.deepEqual(panes.map(p=>p.scrollTop),[0,0]);assert.deepEqual(panes.map(p=>p.inert),[true,false]);
+  assert.equal(h.posts().length,0,'reading-position changes cannot invoke shopping actions');
+  h.actions['result-latest']();assert.equal(chat.scrollTop,1400);assert.equal(h.state.chatFollow,true);
+});
