@@ -7,6 +7,7 @@
   'use strict';
   const document = root.document, bound = new WeakSet();
   let frame = null, baseline = 0, baselineWidth = 0, composing = false, mounted = null, compositionChanged = () => {};
+  let hadKeyboard = false, dismissedKeyboard = false;
 
   function visibleViewport(viewport, innerHeight) {
     const unzoomed = viewport && Math.abs((viewport.scale || 1) - 1) < .01;
@@ -46,7 +47,16 @@
     const width = Math.round(root.innerWidth || document.documentElement.clientWidth || 0);
     if (width && width !== baselineWidth) { baseline = viewport.height; baselineWidth = width; }
     baseline = Math.max(baseline, viewport.height);
-    page.classList.toggle('keyboard-open', document.activeElement === node && baseline - viewport.height > 100);
+    const focused = document.activeElement === node;
+    const keyboard = focused && baseline - viewport.height > 100;
+    // Back can dismiss Android's IME without blurring its textarea. Restore the
+    // full checklist in that case, while keeping the same draft and attachments.
+    if (hadKeyboard && !keyboard) dismissedKeyboard = true;
+    if (keyboard) dismissedKeyboard = false;
+    if (!focused) dismissedKeyboard = false;
+    hadKeyboard = keyboard;
+    page.classList.toggle('keyboard-open', keyboard);
+    page.classList.toggle('input-mode', focused && !dismissedKeyboard);
   }
   function schedule() {
     if (!document || frame !== null) return;
@@ -57,6 +67,7 @@
     if (mounted !== node) { mounted = node; composing = false; compositionChanged(); }
     if (node && !bound.has(node)) {
       bound.add(node);
+      node.addEventListener('pointerdown', () => { dismissedKeyboard = false; schedule(); });
       node.addEventListener('input', () => { fitInput(node); schedule(); });
       node.addEventListener('compositionstart', () => { composing = true; compositionChanged(); });
       node.addEventListener('compositionend', () => { composing = false; fitInput(node); schedule(); compositionChanged(); });
