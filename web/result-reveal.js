@@ -179,7 +179,7 @@
       const label = controls.querySelector('[data-reveal-label]');
       if (label) label.textContent = state.stopped ? '已停止，完整结果保留' : state.paused ? '文字展示已暂停' : '已收到结果，正在逐字展示';
     }
-    function paint(notify = false) {
+    function paint(notify = false, animatePrice = notify) {
       if (!mounted) return;
       const value = model(mounted.taskId);
       for (const [key, page] of mounted.panes) {
@@ -188,7 +188,15 @@
         let activeCursor = false, changed = false;
         for (const [id, node] of page.nodes) {
           const text = value.visible(key, id);
-          if (node.textContent !== text) { node.textContent = text; changed = true; }
+          if (node.textContent !== text) {
+            node.textContent = text; changed = true;
+            // Only an actual first-reveal tick animates a complete amount.
+            // Mounting/history, corrections and show-all suppress this motion.
+            if (animatePrice && !motion?.matches && node.getAttribute('data-brand-price') !== null && text && text === node.getAttribute('data-reveal-text')) {
+              node.classList.add('brand-price-arriving');
+              node.addEventListener?.('animationend', () => node.classList.remove('brand-price-arriving'), {once:true});
+            }
+          }
           node.setAttribute('data-reveal-managed', 'true');
           const cursor = key === mounted.activeKey && !state.paused && !state.stopped && !activeCursor && text !== node.getAttribute('data-reveal-text');
           node.classList.toggle('is-revealing', cursor);
@@ -262,7 +270,7 @@
     }
     function showAll() {
       if (!mounted) return;
-      cancelTick(); model(mounted.taskId).showAll(mounted.activeKey); paint(true); save();
+      cancelTick(); model(mounted.taskId).showAll(mounted.activeKey); paint(true, false); save();
     }
     function finishMounted(all = true) {
       if(!mounted)return;const value=model(mounted.taskId);

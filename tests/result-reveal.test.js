@@ -95,7 +95,7 @@ class Node extends Target {
   constructor(attrs = {}, text = '') {
     super(); this.attrs = new Map(Object.entries(attrs)); this.textContent = text; this.hidden = false;
     this.scrollTop = 83; this.nodeType = 1; this.nodeName = this.tagName = 'P'; this.ownerDocument = {};
-    this.classes = new Set(); this.classList = {contains:name=>this.classes.has(name),add:name=>this.classes.add(name),toggle: (name, on) => on ? this.classes.add(name) : this.classes.delete(name)};
+    this.classes = new Set(); this.classList = {contains:name=>this.classes.has(name),add:name=>this.classes.add(name),remove:name=>this.classes.delete(name),toggle: (name, on) => on ? this.classes.add(name) : this.classes.delete(name)};
     this.matches = new Map(); this.groups = new Map();
   }
   get attributes() { return [...this.attrs].map(([name, value]) => ({name, value})); }
@@ -313,4 +313,15 @@ test('opening existing history skips only that snapshot, allowing later new resu
   const next=new Node({'data-reveal-key':'new','data-reveal-text':'新增优惠'},'新增优惠');
   h.panes.jd.groups.set('[data-reveal-key][data-reveal-text]',[h.nodes.jd,next]);
   h.mount('jd',false,'history-task');assert.equal(next.textContent,'');h.advance(34);assert.equal(next.textContent,'新');h.reveal.destroy();
+});
+
+
+test('price settles only during its first reveal, never on remount, full display or reduced motion',()=>{
+  const h=harness(),node=h.nodes.jd;node.setAttribute('data-reveal-text','¥7,999.00');node.setAttribute('data-brand-price','');node.textContent='¥7,999.00';
+  h.mount();assert.equal(node.classes.has('brand-price-arriving'),false);
+  h.advance(34);assert.equal(node.textContent,'¥7,999.00');assert.equal(node.classes.has('brand-price-arriving'),true);
+  node.emit('animationend');assert.equal(node.classes.has('brand-price-arriving'),false);
+  h.mount();assert.equal(node.classes.has('brand-price-arriving'),false);
+  const full=harness();full.nodes.jd.setAttribute('data-brand-price','');full.mount();full.reveal.showAll();assert.equal(full.nodes.jd.classes.has('brand-price-arriving'),false);
+  const reduced=harness({reduced:true});reduced.nodes.jd.setAttribute('data-brand-price','');reduced.mount();assert.equal(reduced.nodes.jd.classes.has('brand-price-arriving'),false);
 });
