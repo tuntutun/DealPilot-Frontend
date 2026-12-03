@@ -55,7 +55,7 @@ async function harness(handler, options = {}) {
       const request = {url, ...options, body: options.body ? JSON.parse(options.body) : undefined}; requests.push(request);
       return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
     }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
-    BrandDetails: require('../web/brand-details'), PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'),
+    PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'),
     HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, sessionStorage:options.sessionStorage, addEventListener: (name, fn) => windowEvents.set(name, fn)};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -182,7 +182,7 @@ test('cart preparation explains specs, add and selection while keeping capture i
   assert.match(html,/dealpilot:\/\/progress/);assert.doesNotMatch(html,/data-guided="confirm_cart"/);
   assert.equal(h.posts().length,0);
   t.status='PAUSED';h.render(true);
-  assert.match(h.html(),/先停这里，进度留着。/);assert.match(h.html(),/选择商品规格/);
+  assert.match(h.html(),/任务已暂停，进度保留/);assert.match(h.html(),/选择商品规格/);
   assert.doesNotMatch(h.html(),/class="primary chat-manual"/);assert.equal(h.primaryState().control,'resume');
 });
 
@@ -264,7 +264,7 @@ test('home uses the compact composer and keeps real settings reachable from reco
   const h = await harness();h.state.tasks = [demand()];h.render(true);
   assert.match(h.html(), /class="home-dock"/);
   assert.match(h.html(), /id="home-send" type="submit"/);
-  assert.match(h.html(), /data-action="sidebar" aria-label="DP · 打开任务侧栏"/);
+  assert.match(h.html(), /data-action="sidebar" aria-label="打开任务侧栏"/);
   assert.doesNotMatch(h.html(), /class="task-card"|class="tabbar"|class="discovery"|最近比价|demo-keyboard|sample-demand/);
   assert.equal(h.state.draft.source_platform, 'AUTO');
   h.actions.history();assert.match(h.html(), /class="drawer-profile" data-action="me"/);
@@ -833,24 +833,4 @@ test('platform switching restores each outer reading position without scrolling 
   assert.deepEqual(panes.map(p=>p.scrollTop),[0,0]);assert.deepEqual(panes.map(p=>p.inert),[true,false]);
   assert.equal(h.posts().length,0,'reading-position changes cannot invoke shopping actions');
   h.actions['result-latest']();assert.equal(chat.scrollTop,1400);assert.equal(h.state.chatFollow,true);
-});
-
-
-test('DP entry opens the existing drawer and its matching mark closes it without task requests',async()=>{
-  const h=await harness();h.render(true);
-  assert.match(h.html(),/id="task-sidebar-button"[^>]*aria-expanded="false"[^>]*>\s*<svg class="dp-brand-mark"/);
-  h.actions.sidebar();assert.match(h.html(),/id="task-sidebar-button"[^>]*aria-expanded="true"/);
-  assert.match(h.html(),/class="drawer-brand-entry" data-action="close-sidebar"/);
-  h.actions['close-sidebar']();assert.equal(h.state.sidebar,false);assert.doesNotMatch(h.html(),/id="task-drawer"/);
-  assert.equal(h.posts().length,0);
-});
-
-test('a link message retains its exact original and never borrows the current selected product name',async()=>{
-  const h=await harness(),t=demand();
-  t.conversation={messages:[{id:'url-message',role:'user',content:'https://item.jd.com/123.html?sku=512&color=white'}]};
-  t.context.guided.title='不同的新商品';h.attach(t);h.render(true);
-  const card=h.html().match(/<details class="brand-link-card"[\s\S]*?<\/details>/)?.[0];
-  assert.ok(card);assert.match(card,/商品链接/);assert.match(card,/item.jd.com/);
-  assert.match(card,/https:\/\/item.jd.com\/123.html\?sku=512&amp;color=white/);
-  assert.doesNotMatch(card,/不同的新商品|识别成功/);assert.equal(h.posts().length,0);
 });
