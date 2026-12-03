@@ -1,0 +1,43 @@
+/* A quiet brand signature layered on the existing flow-checklist UI. */
+.dp-brand-mark{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;color:var(--ink)}
+.home-header .brand-entry{width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:12px;margin-left:-4px;color:var(--ink)}
+.home-header .brand-entry[aria-expanded=true]{background:var(--mint)}
+.home-header .brand-entry .dp-brand-mark{width:30px;height:30px}
+.unified-chat-page .home-wordmark{font-size:20px;letter-spacing:-.6px}
+.home-welcome-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.home-welcome-title>span{font-size:11px;line-height:1.5;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid #c3b4a8;padding-bottom:5px;margin-top:8px;white-space:nowrap}
+.flow-icon{position:relative}.flow-icon:after{content:attr(data-step);position:absolute;left:0;top:34px;font-family:ui-monospace,monospace;font-size:8px;letter-spacing:.8px;color:#7c736b}
+.home-page.input-mode .home-welcome-title>span,.home-page.input-mode .flow-icon:after{display:none}
+.drawer-brand-entry{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 4px 0 0;border-radius:9px;color:var(--ink)}
+.drawer-brand-entry strong{font-size:19px;font-weight:650;letter-spacing:-.6px}.drawer-brand-entry .dp-brand-mark{width:29px;height:29px}
+.chat-step-caption{display:flex;align-items:center;gap:8px;min-height:30px}.chat-step-caption .dp-brand-mark{width:25px;height:25px;margin-left:-2px}
+.chat-step-rail>.active b{border-radius:5px 5px 5px 0;background:#e9e0d8;color:var(--accent)}
+.home-add-button>.ic{transition:transform 160ms cubic-bezier(.2,.75,.25,1)}
+.home-add-button[aria-expanded=true]>.ic{transform:rotate(45deg)}
+.home-page .home-send[data-control=pause],.home-page .home-send[data-control=resume]{background:var(--ink)}
+.home-attachments .home-attachment{padding:5px 6px;background:#f8f6f2;border:1px solid #e5e1db;border-radius:9px}
+.home-attachment img{border:2px solid #fff;box-shadow:0 1px 4px #2c282515}
+.home-attachments.has-multiple .home-attachment:first-child img{transform:rotate(-2deg)}
+.home-attachments.has-multiple .home-attachment:nth-child(2) img{transform:rotate(1.5deg)}
+.chat-message.from-user.has-link-card{background:#efede8;width:100%;max-width:100%;padding:0;margin-left:0;border-radius:13px}
+.brand-link-card{border:0;padding:0;white-space:normal}
+.brand-link-card summary{list-style:none;display:flex;align-items:center;gap:11px;min-height:77px;padding:13px 15px;position:relative;cursor:pointer;touch-action:manipulation}
+.brand-link-card summary::-webkit-details-marker{display:none}
+.brand-link-card summary:before{content:'';position:absolute;left:0;top:20px;bottom:20px;width:2px;border-radius:0 2px 2px 0;background:#8c7464}
+.brand-link-card summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:13px}
+.brand-link-card summary>span:first-child{display:grid;place-items:center;width:31px;flex-shrink:0}
+.brand-link-card summary>span:nth-child(2){min-width:0;flex:1}
+.brand-link-card summary strong{display:block;font-size:14px;font-weight:550;line-height:1.5}
+.brand-link-card summary small{display:block;font-size:11px;line-height:1.7;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+.brand-link-card summary>.ic{width:13px;height:13px;transform:rotate(90deg);color:var(--muted)}
+.brand-link-card[open] summary>.ic{transform:rotate(-90deg)}
+.chat-message .brand-link-original{border-top:1px solid #dfdbd5;padding:11px 15px;margin:0;font-size:12px;line-height:1.8;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap}
+[data-brand-price]{display:inline-block;position:relative;font-variant-numeric:tabular-nums}
+[data-brand-price][data-reveal-managed=true]:empty:after{display:none}
+[data-brand-price]:after{content:'';display:block;width:24px;height:1px;background:#9d8778;margin-top:6px;transform-origin:left center}
+.brand-price-arriving{animation:brand-price-settle 200ms cubic-bezier(.2,.75,.25,1) both}
+.brand-price-arriving:after{animation:brand-price-line 200ms cubic-bezier(.2,.75,.25,1) both}
+@keyframes brand-price-settle{from{transform:translateY(2px)}to{transform:none}}
+@keyframes brand-price-line{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(max-width:370px){.home-welcome-title>span{font-size:10px;letter-spacing:0}.home-welcome-title{gap:6px}}
+@media(prefers-reduced-motion:reduce){.home-add-button>.ic{transition:none}.brand-price-arriving,.brand-price-arriving:after{animation:none}}
