@@ -448,7 +448,7 @@ test('demand review keeps user intent, quantity and platform clear without block
   Object.assign(t.manual_request.review,{product:'适合通勤的耳机',query:'降噪耳机',requirements:[{key:'color',value:'黑色'},{key:'budget',value:'未知'}],
     unknowns:['颜色选择','颜色选择','购物平台未知','预算未提供','型号待选择']});
   const h=await harness();h.attach(t);h.render(true);const html=h.html();
-  assert.match(html,/购买意图<\/span><h2>适合通勤的耳机/);
+  assert.match(html,/class="chat-product-info"><strong>适合通勤的耳机/);
   assert.match(html,/京东<\/span><span>计划购买 2 件/);assert.match(html,/颜色：黑色/);
   assert.match(html,/其他待选条件 <span>可稍后决定/);
   assert.equal((html.match(/颜色选择/g)||[]).length,1);assert.doesNotMatch(html,/购物平台未知|预算：未知|待确认的条件/);
@@ -458,13 +458,29 @@ test('demand review keeps user intent, quantity and platform clear without block
   assert.doesNotMatch(html,/京东优惠页签采集/,'capture status is not shown before any offer observation');
 });
 
+test('a revised demand heading uses the current review without replacing the old confirmation', async () => {
+  const t=demand(),h=await harness();
+  t.context.guided.confirmed_review={product:'旧款耳机',requirements:'黑色'};
+  t.manual_request.review.product='  新款 <手机>  ';
+  h.attach(t);h.render(true);
+  assert.match(h.html(),/class="chat-product-info"><strong>新款 &lt;手机&gt;<\/strong>/);
+  assert.doesNotMatch(h.html(),/class="chat-product-info"><strong>旧款耳机/);
+  assert.deepEqual(t.context.guided.confirmed_review,{product:'旧款耳机',requirements:'黑色'});
+  assert.equal(t.manual_request.review.product,'  新款 <手机>  ');
+  assert.equal(h.posts().length,0);
+  t.manual_request.review.product='  ';h.render(true);
+  assert.match(h.html(),/class="chat-product-info"><strong>旧款耳机<\/strong>/);
+  t.manual_request.review.product='新款手机';t.manual_request.type='guided_shop';h.render(true);
+  assert.match(h.html(),/class="chat-product-info"><strong>旧款耳机<\/strong>/);
+});
+
 test('current demand research sources are expandable and safe without inventing a selected model', async () => {
   const t=demand();t.manual_request.review.product='最新的苹果手机';t.manual_request.review.query='iPhone 最新系列';
   t.context.current_product_resolution={web_search:true,checked_as_of:'2026-11-25',sources:[
     {title:'苹果官网 <来源>',url:'https://www.apple.com/cn/iphone/'},
     {title:'bad',url:'javascript:alert(1)'},{title:'duplicate',url:'https://www.apple.com/cn/iphone/'}]};
   const h=await harness();h.attach(t);h.render(true);const html=h.html();
-  assert.match(html,/最新的苹果手机<\/h2>/);assert.match(html,/已参考 1 个资料来源/);
+  assert.match(html,/最新的苹果手机<\/strong>/);assert.match(html,/已参考 1 个资料来源/);
   assert.match(html,/<details class="demand-sources">/);assert.match(html,/资料核对日期：2026-11-25/);
   assert.match(html,/rel="noopener noreferrer"/);assert.doesNotMatch(html,/javascript:|已选定型号/);
 });
@@ -572,7 +588,7 @@ test('partial screenshot deletion explains partial failure and retries only on a
 test('running conversation keeps the same composer and only shows compact status before results',async()=>{
   const t={...demand(),status:'RUNNING',manual_request:null,conversation:{messages:[{id:'u1',role:'user',content:'想买手机'}],pending:{request_id:'r1',text:'想买手机'}}};
   const h=await harness();h.attach(t);h.state.view='home';h.render(true);
-  assert.match(h.html(),/chat-scroll scroll/);assert.match(h.html(),/id="demand"/);assert.match(h.html(),/豆包 · 理解需求/);
+  assert.match(h.html(),/chat-scroll scroll/);assert.match(h.html(),/id="demand"/);assert.match(h.html(),/class="chat-tool">理解需求</);
   assert.match(h.html(),/data-control="pause" data-control-task="task-a"/);assert.match(h.html(),/data-action="confirm-cancel"/);
   assert.doesNotMatch(h.html(),/conversation-head|按已读取内容更新|结果会逐项出现在这里|foot-action/);
   h.actions['collapse-task']();assert.ok(h.state.collapsed.has(t.id));assert.match(h.html(),/aria-label="展开比价任务"/);
