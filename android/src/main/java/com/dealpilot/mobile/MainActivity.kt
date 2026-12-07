@@ -68,10 +68,10 @@ class MainActivity : Activity() {
             ?: NativeActionPolicy.taskId(savedInstanceState?.getString("pendingTaskId"))
         savedWebState = savedInstanceState?.getBundle("workbenchState")
         window.setDecorFitsSystemWindows(false)
-        window.statusBarColor = 0xFFF7F7F5.toInt()
-        window.navigationBarColor = 0xFFF7F7F5.toInt()
+        window.statusBarColor = 0xFFFFFFFF.toInt()
+        window.navigationBarColor = 0xFFFFFFFF.toInt()
         window.isNavigationBarContrastEnforced = false
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFFF7F7F5.toInt()) }
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             val keyboard = insets.getInsets(WindowInsets.Type.ime())
@@ -82,7 +82,7 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         web = WebView(this).apply {
-            setBackgroundColor(0xFFF7F7F5.toInt())
+            setBackgroundColor(0xFFFFFFFF.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -153,22 +153,22 @@ class MainActivity : Activity() {
         startup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setPadding(28.dp(), 24.dp(), 28.dp(), 24.dp())
-            setBackgroundColor(0xFFF7F7F5.toInt())
+            setBackgroundColor(0xFFFFFFFF.toInt())
         }
         startup.addView(TextView(this).apply {
-            text = "DealPilot"; textSize = 28f; setTextColor(0xFF2C2825.toInt())
+            text = "DealPilot"; textSize = 28f; setTextColor(0xFF202020.toInt())
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         startupState = TextView(this).apply {
             text = "正在准备你的购物助手…"; textSize = 15f
-            setTextColor(0xFF716B65.toInt()); gravity = Gravity.CENTER
+            setTextColor(0xFF626262.toInt()); gravity = Gravity.CENTER
             setPadding(0, 18.dp(), 0, 24.dp())
         }.also { startup.addView(it) }
         startupActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fun recoveryButton(label: String, action: () -> Unit) = Button(this).apply {
             text = label; textSize = 15f; isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
-            background = GradientDrawable().apply { setColor(0xFF785546.toInt()); cornerRadius = 10.dp().toFloat() }
+            background = GradientDrawable().apply { setColor(0xFF202020.toInt()); cornerRadius = 10.dp().toFloat() }
             setOnClickListener { action() }
         }
         startupActions.addView(recoveryButton("重新连接") { loadWorkbench() }, LinearLayout.LayoutParams(-1, 52.dp()).apply { bottomMargin = 12.dp() })
