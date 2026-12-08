@@ -207,3 +207,42 @@ test('a shared-evidence coupon OCR spelling variant does not become a second off
     {text:'満5000元减500元家电数码消费券不可叠加',source:'ocr',ref:'same'},
   ])assert.equal((Results.renderPolicies({...value,observation_source:{...value.observation_source,offer_issues:[issue]}}).match(/class="observation-row"/g)||[]).length,2);
 });
+
+test('platform summary cards keep the actual Taobao amount separate from an unverified JD report',()=>{
+  const task=structuredClone(require('./fixtures/quote-source-b9.json')),before=JSON.stringify(task);
+  const rows=Model.purchase(task),taobao=rows.find(row=>row.platform==='TAOBAO_FAMILY'),jd=rows.find(row=>row.platform==='JD');
+  const a=Results.renderPlatformSummary({row:taobao,label:taobao.platformLabel});
+  const b=Results.renderPlatformSummary({row:jd,label:jd.platformLabel});
+  assert.match(a,/淘宝 \/ 天猫/);assert.match(a,/¥7,899\.00/);assert.match(a,/购物车合计已核实/);
+  assert.match(b,/京东/);assert.match(b,/待核价/);assert.doesNotMatch(b,/7,899|7899/);
+  assert.equal(JSON.stringify(task),before);assert.equal(Model.comparison(task).comparable,false);
+});
+test('summary cards do not promote a raw preview, invalid value or missing evidence to a quote',()=>{
+  for(const row of [{verified:false,amountMinor:699800,evidenceRef:'cart'},
+    {verified:true,amountMinor:699800,evidenceRef:''},{verified:true,amountMinor:6998.5,evidenceRef:'cart'},
+    {verified:true,amountMinor:-1,evidenceRef:'cart'}]){
+    const html=Results.renderPlatformSummary({row,label:'京东',preview:{baseline:{status:'verified',amount_minor:699800,evidence_ref:'raw'}}});
+    assert.match(html,/待核价/);assert.doesNotMatch(html,/6,998|6998/);
+  }
+  assert.doesNotMatch(Results.renderPlatformSummary({label:'<img onerror=x>',preview:{baseline:{amount_minor:699800}}}),/<img|6,998/);
+});
+test('result identity keeps unbound cart facts anonymous and confirmed spec and shop on distinct lines',()=>{
+  const row=Model.purchase(require('./fixtures/quote-source-b9.json'))[0];
+  const raw={...row,product:'商品详情中的名称',shop:'商品详情中的店铺',configuration:'256GB'};
+  assert.doesNotMatch(Results.renderProductHeader({row:raw,label:raw.platformLabel}),/商品详情中的名称|商品详情中的店铺|256GB/);
+  const confirmed={...row,itemDetailsComplete:true,items:[{title:'已核实商品 <名称>',spec:'银色 · 256GB',quantity:1,shop:'官方 <店铺>'}]};
+  const html=Results.renderProductHeader({row:confirmed,label:confirmed.platformLabel});
+  assert.match(html,/已核实商品 &lt;名称&gt;/);assert.match(html,/class="result-spec">银色 · 256GB · 1 件/);
+  assert.match(html,/class="result-shop">官方 &lt;店铺&gt;/);
+  confirmed.source={...confirmed.source,interpretation:{identity:{status:'mismatch'}}};
+  assert.doesNotMatch(Results.renderProductHeader({row:confirmed,label:confirmed.platformLabel}),/已核实商品|官方 &lt;店铺/);
+});
+test('collapsed dossier reuses deduplicated source records and keeps screenshot index zero',()=>{
+  const task=structuredClone(require('./fixtures/offer-rules-48b9.json')),row=Model.purchase(task)[0],value=Results.purchase(row),before=JSON.stringify(value);
+  const html=Results.renderDossier(value,{quoteIndex:0});
+  assert.match(html,/^<details class="result-dossier" data-result-dossier/);assert.doesNotMatch(html,/<details[^>]*\bopen|data-reveal-key|data-reveal-text/);
+  assert.match(html,/data-quote="0"/);assert.match(html,/不可叠加/);assert.match(html,/天猫积分/);
+  assert.equal((html.match(/class="policy-row/g)||[]).length,1);assert.equal(JSON.stringify(value),before);
+  assert.equal(Results.renderDossier({},{}),'');
+  assert.doesNotMatch(Results.renderDossier(value,{quoteIndex:null}),/data-quote/);
+});

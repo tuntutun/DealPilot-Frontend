@@ -56,7 +56,7 @@ async function harness(handler, options = {}) {
       return handler ? handler(request, requests) : reply(url === '/api/tasks?archived=all' ? [] : {});
     }, MobileModel, ProductProposal: require('../web/product-proposal'), HandoffSupplement: require('../web/handoff-supplement'),
     PurchaseSummary: require('../web/purchase-summary'), ConversationResults: require('../web/conversation-results'),
-    HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, sessionStorage:options.sessionStorage, addEventListener: (name, fn) => windowEvents.set(name, fn)};
+    ProductLink: require('../web/product-link'), HomeComposer: options.homeComposer, ResultReveal: options.resultReveal, sessionStorage:options.sessionStorage, addEventListener: (name, fn) => windowEvents.set(name, fn)};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Keep production encapsulation unchanged; expose existing functions only in this isolated test VM.
@@ -363,7 +363,10 @@ test('recorded bean reward is visible on the result card and has readable condit
   const t={id:'task-a',status:'COMPLETED',context:{guided:{step:'result'},platform_reports:{source:row}}};
   const h=await harness();h.attach(t);h.render(true);
   assert.match(h.html(),/offer-interpretation[\s\S]*最高 539 京豆/);
-  assert.doesNotMatch(h.html(),/data-quote=|查看原文|截图/);
+  const visible=h.html().replace(/<details class="result-dossier"[\s\S]*?<\/details>/g,'');
+  assert.doesNotMatch(visible,/data-quote=|查看原文|截图/);
+  assert.match(h.html(),/<details class="result-dossier" data-result-dossier data-ui-key="result-dossier">/);
+  assert.match(h.html(),/<details class="result-dossier"[\s\S]*data-quote="0"/);
   assert.match(h.html(),/特殊渠道不参与/);assert.doesNotMatch(h.html(),/已到账|¥5\.39/);
   h.quoteDetail(0);const detail=h.elements.get('sheet').innerHTML;
   assert.match(detail,/有效期<\/dt><dd>尚未读到/);
@@ -488,9 +491,12 @@ test('current demand research sources are expandable and safe without inventing 
 test('actual 48b9 shows scoped restrictions and named reward uncertainty on the result page', async () => {
   const t=structuredClone(require('./fixtures/offer-rules-48b9.json')),h=await harness();h.attach(t);h.render(true);
   const html=h.html();
+  const visible=html.replace(/<details class="result-dossier"[\s\S]*?<\/details>/g,'');
   assert.match(html,/此处店铺优惠不可叠加/);
-  assert.doesNotMatch(html,/尚未读到天猫积分明细/);
-  assert.doesNotMatch(html,/原文与取证|data-quote=/);
+  assert.doesNotMatch(visible,/尚未读到天猫积分明细/);
+  assert.doesNotMatch(visible,/原文与取证|data-quote=/);
+  assert.match(html,/<details class="result-dossier" data-result-dossier data-ui-key="result-dossier">/);
+  assert.match(html,/<details class="result-dossier"[\s\S]*尚未读到天猫积分明细/);
   for(const frame of t.context.guided.offer_evidence)assert.ok(!html.includes('src="'+frame.url+'"'),'evidence stays in the second-level detail view');
   assert.doesNotMatch(html,/reward_details_unconfirmed|not_visible_in_saved_image|已到账/);
   assert.equal(t.context.guided.purchase.offer_ledger.length,2,'run the unchanged old report');
@@ -849,4 +855,46 @@ test('platform switching restores each outer reading position without scrolling 
   assert.deepEqual(panes.map(p=>p.scrollTop),[0,0]);assert.deepEqual(panes.map(p=>p.inert),[true,false]);
   assert.equal(h.posts().length,0,'reading-position changes cannot invoke shopping actions');
   h.actions['result-latest']();assert.equal(chat.scrollTop,1400);assert.equal(h.state.chatFollow,true);
+});
+
+test('native product link only offers a reference and never submits a task',async()=>{
+  const h=await harness();h.state.draft.text='预算8000，只要256G';
+  h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://item.jd.com/123.html',platform:'TAOBAO_FAMILY'}});
+  assert.match(h.html(),/发现京东商品链接/);assert.match(h.html(),/引用到输入框/);
+  assert.equal(h.state.draft.text,'预算8000，只要256G');assert.equal(h.state.draft.url,'');
+  assert.equal(h.state.task,null);assert.equal(h.posts().length,0);
+  const upload={url:'blob:photo',file:{name:'商品图'}};h.state.uploads=[upload];
+  h.actions['reference-product-link']();
+  assert.equal(h.state.draft.url,'https://item.jd.com/123.html');assert.equal(h.state.draft.text,'预算8000，只要256G');
+  assert.equal(h.state.uploads[0],upload);assert.equal(h.posts().length,0);
+  h.actions['clear-home-link']();assert.equal(h.state.draft.text,'预算8000，只要256G');
+  h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://item.m.jd.com/product/123.html'}});
+  assert.doesNotMatch(h.html(),/home-clipboard-title/);
+});
+
+test('clipboard reference cannot alter an uncertain or in-flight submission',async()=>{
+  for(const flag of ['createPending','createUncertain','messagePending','messageUncertain']){
+    const h=await harness();h.state.draft.text='保留要求';h.state[flag]=flag.startsWith('message')?{task_id:'t'}:true;
+    h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://item.jd.com/123.html'}});
+    assert.match(h.html(),/id="clipboard-reference"[^>]*disabled/);
+    h.actions['reference-product-link']();assert.equal(h.state.draft.url,'');assert.equal(h.state.draft.text,'保留要求');
+    assert.equal(h.posts().length,0);
+  }
+});
+
+test('clipboard suggestion and ignore leave active shopping task and controls untouched',async()=>{
+  const h=await harness(),t=demand();h.attach(t);h.state.draft.text='已有补充';
+  h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://detail.tmall.com/item.htm?id=123'}});
+  h.actions['ignore-product-link']();
+  h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://detail.tmall.com/item.htm?id=123&spm=changed'}});
+  assert.doesNotMatch(h.html(),/home-clipboard-title/);assert.equal(h.state.task,t);
+  assert.equal(h.state.task.status,'HUMAN_WAIT');assert.equal(h.state.draft.text,'已有补充');assert.equal(h.posts().length,0);
+});
+
+test('untrusted clipboard payload is rejected and a clear notification removes a stale suggestion',async()=>{
+  const h=await harness(),receive=h.windowEvents.get('dealpilot:product-link');
+  receive({detail:{url:'https://item.jd.com.evil.test/123.html',platform:'JD'}});
+  assert.doesNotMatch(h.html(),/home-clipboard-title/);
+  receive({detail:{url:'https://item.jd.com/123.html'}});assert.match(h.html(),/home-clipboard-title/);
+  receive({detail:{url:''}});assert.doesNotMatch(h.html(),/home-clipboard-title/);assert.equal(h.posts().length,0);
 });

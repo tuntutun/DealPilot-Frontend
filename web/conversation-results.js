@@ -492,6 +492,34 @@
     }
     return rows;
   }
+  // These summaries receive the existing MobileModel projection. Never borrow
+  // an active platform's amount or promote a raw preview to a verified quote.
+  function renderPlatformSummary(page={}) {
+    const row=page.row;
+    const verified=row?.verified===true&&Number.isSafeInteger(row.amountMinor)&&row.amountMinor>=0&&!!text(row.evidenceRef);
+    const amount=verified?'¥'+(row.amountMinor/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'待核价';
+    const note=verified?(row.basket?'购物车合计已核实':'购物车金额已核实'):'金额尚未核实';
+    return `<span class="platform-summary-name">${esc(page.label||'平台待确认')}</span><strong class="platform-summary-price">${esc(amount)}</strong><small class="platform-summary-status">${note}</small>`;
+  }
+  function renderProductHeader(page={}) {
+    const row=page.row,value=row?purchase(row):page.preview||{},items=list(row?.items),single=items.length===1?items[0]:null;
+    const confirmed=row?.itemDetailsComplete===true&&value.interpretation?.identity?.status!=='mismatch';
+    const title=confirmed?text(single?.title||row?.product):'';
+    const spec=confirmed?[text(single?.spec||row?.configuration),single?.quantity?single.quantity+' 件':''].filter(Boolean).join(' · '):'';
+    const shop=confirmed?text(single?.shop||row?.shop):'';
+    const scope=Number.isInteger(row?.selectedCount)?'已勾选 '+row.selectedCount+' 件':'当前勾选范围';
+    return `<header class="result-product" data-ui-key="result-product"><span>${esc(page.label||'平台待确认')}</span><h3>${esc(title||'购物车核价')}</h3><p class="result-spec">${esc(spec||scope)}</p>${shop?`<p class="result-shop">${esc(shop)}</p>`:''}</header>`;
+  }
+  function renderDossier(value={},options={}) {
+    const base=value.baseline||{};
+    const hasMaterial=!!text(base.evidence_ref)||policies(value).length||observedRows(value).length||Summary.offerRules(value).length||list(value.interpretation?.sources).length;
+    if(!hasMaterial)return '';
+    // Saved source material is already deduplicated by the existing renderer.
+    // Opening this collapsed record does not restart the first-result reveal.
+    const content=renderPolicies(value).replace(/ data-reveal-(?:key|text)="[^"]*"/g,'');
+    const quoteIndex=Number.isSafeInteger(options.quoteIndex)&&options.quoteIndex>=0?options.quoteIndex:null;
+    return `<details class="result-dossier" data-result-dossier data-ui-key="result-dossier"><summary><span>核价底稿</span><span class="dossier-summary-note">原始记录与使用条件</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="result-dossier-body">${content||'<p class="dossier-note">本次购物车核价记录已保留。</p>'}${quoteIndex!==null?`<button type="button" class="dossier-evidence" data-quote="${quoteIndex}"><span>查看截图与核价依据</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`:''}</div></details>`;
+  }
   function renderConclusion(value={}) {
     const report=presentationReport(value),base=value.baseline||{},price=report.baseline||{};
     // MobileModel has already verified the current cart evidence and scope.
@@ -503,7 +531,7 @@
     const basis=cleanClauses(base.checkout_condition).filter(part=>!/^平台按钮显示/.test(part)).join('；').replace(/尚未核实/g,'待确认');
     const identity=report.identity?.status;
     const note=identity==='mismatch'?'优惠商品与购物车可能不一致，暂不合并计算。':verified&&identity!=='match'?'合计已核实，商品与规格对应待确认。':!verified?'购物车金额待核实。':'';
-    return `<section class="offer-conclusion" data-ui-key="offer-conclusion" aria-label="核价结论"><div class="conclusion-amounts"><div class="conclusion-total"><span>当前待结算</span><strong>${verified?'¥'+money(base.amount_minor):'待核价'}</strong></div><div class="conclusion-saved"><span class="result-section-kicker">本单已省</span>${reveal(saving?'¥'+money(price.savings_minor):'金额待核','saving',saving?'conclusion-saving':'conclusion-saving is-pending')}</div></div>${note?reveal(note,'quote-status','conclusion-note'):''}${basis&&basis!==note?reveal(basis,'basis','conclusion-note'):''}</section>${renderInterpretation({...value,interpretation:report})}`;
+    return `<section class="offer-conclusion" data-ui-key="offer-conclusion" aria-label="核价结论"><div class="conclusion-amounts"><div class="conclusion-total"><span>${base.price_basis==='user_selected_cart_total'?'当前购物车合计':'当前待结算'}</span><strong>${verified?'¥'+money(base.amount_minor):'待核价'}</strong></div><div class="conclusion-saved"><span class="result-section-kicker">本单已省</span>${reveal(saving?'¥'+money(price.savings_minor):'金额待核','saving',saving?'conclusion-saving':'conclusion-saving is-pending')}</div></div>${note?reveal(note,'quote-status','conclusion-note'):''}${basis&&basis!==note?reveal(basis,'basis','conclusion-note'):''}</section>${renderInterpretation({...value,interpretation:report})}`;
   }
   function interpretationRow(row) {
     const id=list(row.source_ids).join(':')||row.section+':'+row.title;
@@ -516,13 +544,13 @@
       const content=[row.title,row.description,row.condition,...cited.map(source=>source.text)].map(text).join('；');
       return /(?:开通|开卡|办理|购买|加入|新入会).{0,8}(?:PLUS|会员|省钱卡)|(?:PLUS|会员|省钱卡).{0,8}(?:开通|开卡|办理)|本单开卡/i.test(content);
     };
-    const section=(kind,title,items)=>items.length?`<section class="interpretation-section" data-ui-key="interpretation:${kind}"><h4>${title}</h4>${items.map(row=>interpretationRow(row)).join('')}</section>`:'';
+    const section=(kind,title,items,note='')=>items.length?`<section class="interpretation-section" data-ui-key="interpretation:${kind}"><div class="interpretation-heading"><h4>${title}</h4>${note?`<span>${note}</span>`:''}</div>${items.map(row=>interpretationRow(row)).join('')}</section>`:'';
     const opportunities=rows.filter(row=>row.section==='opportunities'&&!member(row));
     const rewards=rows.filter(row=>row.section==='rewards');
     const members=rows.filter(row=>row.section==='opportunities'&&member(row));
     const restrictions=rows.filter(row=>row.section==='restrictions');
     const points=row=>/京豆|积分|淘金币/.test(row.title);
-    const body=section('opportunities',report.identity?.status==='match'?'可再争取的优惠':'其他优惠待确认',opportunities)+section('rewards','返豆与积分',rewards.filter(points))+
+    const body=section('opportunities','还能不能省',opportunities,report.identity?.status==='match'?'可再争取的优惠':'其他优惠待确认')+section('rewards','京豆、积分与淘金币',rewards.filter(points))+
       section('benefits','其他购后权益',rewards.filter(row=>!points(row)))+section('membership','会员优惠',members)+section('restrictions','使用条件',restrictions);
     if(!body)return '';
     return `<section class="offer-interpretation" data-ui-key="offer-interpretation" aria-label="优惠结论">${body}</section>`;
@@ -614,5 +642,5 @@
     }
     for (const child of [...current.childNodes]) if (!used.has(child)) current.removeChild(child);
   }
-  return {purchase, policies, observedRows, renderPolicies, renderConclusion, renderRevealControls, swipeIndex, patchNode};
+  return {purchase, policies, observedRows, renderPolicies, renderPlatformSummary, renderProductHeader, renderDossier, renderConclusion, renderRevealControls, swipeIndex, patchNode};
 });

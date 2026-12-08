@@ -1,4 +1,11 @@
 /* The home composer follows the actual WebView viewport, including the IME. */
+.home-clipboard{flex:none;padding:12px 13px;margin-bottom:10px;border:1px solid #e1e1e1;border-radius:14px;background:linear-gradient(130deg,#f5f5f5,#fff);color:#202020}
+.home-clipboard-title{display:flex;align-items:center;gap:7px;font-size:12px;line-height:1.6}.home-clipboard-title .ic{width:16px;height:16px;flex:none}
+.home-clipboard-url{margin:5px 0;font-size:12px;line-height:1.6;color:#626262;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-clipboard-actions{display:flex;gap:12px;justify-content:flex-end;align-items:center}.home-clipboard-actions button{min-height:44px;min-width:44px;font-size:12px;background:transparent;padding:7px 10px;color:#202020;border-radius:8px}
+.home-clipboard-actions .home-clipboard-reference{background:#202020;color:white}.home-clipboard-actions button:disabled{opacity:.4}
+.home-clipboard-note{margin:3px 0 0;font-size:10px;line-height:1.6;color:#797979}
+@media(max-height:480px){.home-clipboard{padding:6px 10px;margin-bottom:6px}.home-clipboard-note{display:none}.home-clipboard-url{margin:2px 0}.home-clipboard-actions button{min-height:36px}}
 html[data-home-active="true"] .mobile-shell{height:var(--home-visible-height,100dvh);top:var(--home-viewport-top,0px)}
 .home-page{height:100%;overflow:hidden;animation:none;background:#f5f6f8}
 .home-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px 8px;min-height:64px;flex-shrink:0}
