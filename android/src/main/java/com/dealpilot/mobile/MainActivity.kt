@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.Context
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -62,6 +63,15 @@ class MainActivity : Activity() {
     private var pageFailed = false
     private var pendingTaskId: String? = null
     private var savedWebState: Bundle? = null
+    private var activityResumed = false
+    private var workbenchReady = false
+    private var clipboardListening = false
+    private var pendingProductLink: ProductLinkCandidate? = null
+    private var pendingClipboardChange = false
+    private val clipboard by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        runOnUiThread { readProductLinkClipboard() }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingTaskId = NativeActionPolicy.taskId(intent?.getStringExtra(EXTRA_TASK_ID))
@@ -91,6 +101,7 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                    workbenchReady = false
                     if (isWorkbenchUrl(url)) pageFailed = false
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -104,6 +115,9 @@ class MainActivity : Activity() {
                     startup.visibility = View.GONE
                     refreshState()
                     openPendingTask()
+                    workbenchReady = true
+                    readProductLinkClipboard()
+                    deliverProductLink()
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
@@ -216,6 +230,7 @@ class MainActivity : Activity() {
     private fun Int.dp() = (this * resources.displayMetrics.density).toInt()
     private fun isWorkbenchUrl(value: String?): Boolean = NativeActionPolicy.isLocalUrl(value, controller.url)
     private fun showStartupFailure() {
+        workbenchReady = false
         pageFailed = true; loadedUrl = null
         startup.visibility = View.VISIBLE
         startupActions.visibility = View.VISIBLE
@@ -373,6 +388,7 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         refreshState()
         val returningTask = PhoneAccessibilityService.instance?.consumeShopReturn()
         if (returningTask != null && controller.url != null) {
@@ -382,6 +398,57 @@ class MainActivity : Activity() {
                 controller.bridge.owner = "PAUSED"
             MobileService.workbenchEntered(this, returningTask)
         }
+        syncProductLinkClipboard()
+    }
+    override fun onPause() {
+        activityResumed = false
+        syncProductLinkClipboard()
+        pendingProductLink = null
+        pendingClipboardChange = false
+        super.onPause()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        syncProductLinkClipboard()
+    }
+    private fun syncProductLinkClipboard() {
+        val active = activityResumed && hasWindowFocus() && !isFinishing && !isDestroyed
+        if (active && !clipboardListening) {
+            clipboard.addPrimaryClipChangedListener(clipboardListener)
+            clipboardListening = true
+        } else if (!active && clipboardListening) {
+            clipboard.removePrimaryClipChangedListener(clipboardListener)
+            clipboardListening = false
+        }
+        if (active) readProductLinkClipboard()
+    }
+    private fun readProductLinkClipboard() {
+        if (!activityResumed || !hasWindowFocus() || isFinishing || isDestroyed) return
+        // Do not coerce content URIs through ContentResolver, retain share text, or read in the background.
+        pendingProductLink = runCatching {
+            val clip = clipboard.primaryClip ?: return@runCatching null
+            if (clip.itemCount == 0) return@runCatching null
+            val item = clip.getItemAt(0)
+            ProductLinkClipboard.extract(item.text ?: item.uri?.toString())
+        }.getOrNull()
+        pendingClipboardChange = true
+        deliverProductLink()
+    }
+    private fun deliverProductLink() {
+        if (!pendingClipboardChange) return
+        val candidate = pendingProductLink
+        if (!::web.isInitialized || pageFailed || !ProductLinkClipboard.canDeliver(
+                web.url, controller.url, activityResumed, hasWindowFocus(), workbenchReady)) return
+        val expectedOrigin = runCatching { URI(controller.url).let { "${it.scheme}://${it.host}:${it.port}" } }.getOrNull() ?: return
+        val detail = JSONObject().put("url", candidate?.url.orEmpty()).put("platform", candidate?.platform.orEmpty())
+        // evaluateJavascript targets the top document. Recheck its origin/path at execution time too.
+        web.evaluateJavascript("""(() => {
+            if (window !== window.top || location.origin !== ${JSONObject.quote(expectedOrigin)} ||
+                !['', '/', '/index.html'].includes(location.pathname)) return;
+            window.dispatchEvent(new CustomEvent('dealpilot:product-link', {detail: $detail}));
+        })()""", null)
+        pendingProductLink = null
+        pendingClipboardChange = false
     }
     @Deprecated("Use platform back dispatcher on Android 13 and later")
     override fun onBackPressed() { handleBack() }
@@ -394,7 +461,12 @@ class MainActivity : Activity() {
         }
     }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
-    override fun onDestroy() { fileCallback?.onReceiveValue(null); scope.cancel(); web.destroy(); super.onDestroy() }
+    override fun onDestroy() {
+        activityResumed = false
+        syncProductLinkClipboard()
+        pendingProductLink = null
+        pendingClipboardChange = false
+        fileCallback?.onReceiveValue(null); scope.cancel(); web.destroy(); super.onDestroy() }
 }
 
 /** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */

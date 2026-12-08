@@ -22,7 +22,7 @@ test('editorial commentary cannot make an unverified cart total look verified',(
   for(const patch of [{status:'pending'},{amount_minor:null},{evidence_ref:''}]){
     const value=fixture(); Object.assign(value.baseline,patch);
     const html=C.renderConclusion(value);
-    assert.match(html,/当前待结算<\/span><strong>待核价/);
+    assert.match(html,/当前购物车合计<\/span><strong>待核价/);
     assert.doesNotMatch(html,/conclusion-saving[^>]*data-reveal-text="¥500/);
   }
 });
@@ -92,7 +92,7 @@ test('a stale editorial role cannot hide or replace the independently verified c
   for(const patch of [{amount_minor:600000},{evidence_ref:'old-cart'}]){
     const value=fixture();Object.assign(value.interpretation.baseline,patch);
     const html=C.renderConclusion(value);
-    assert.match(html,/当前待结算<\/span><strong>¥6998\.00/);
+    assert.match(html,/当前购物车合计<\/span><strong>¥6998\.00/);
     assert.doesNotMatch(html,/conclusion-saving[^>]*data-reveal-text="¥500/);
     assert.match(html,/金额待核/);
   }
