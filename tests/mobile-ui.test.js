@@ -850,3 +850,25 @@ test('platform switching restores each outer reading position without scrolling 
   assert.equal(h.posts().length,0,'reading-position changes cannot invoke shopping actions');
   h.actions['result-latest']();assert.equal(chat.scrollTop,1400);assert.equal(h.state.chatFollow,true);
 });
+
+test('platform tabs preview verified prices side-by-side and expose one-tap evidence access',async()=>{
+  const h=await harness();h.attach(structuredClone(quoteSourceFixture));h.render(true);
+  const html=h.quotesView(h.state.task);
+  assert.match(html,/class="platform-tab-name">淘宝 \/ 天猫<\/span><span class="platform-tab-price">¥7,899\.00<\/span>/);
+  assert.match(html,/class="platform-tab-name">京东<\/span><span class="platform-tab-price">待核价<\/span>/);
+  assert.match(html,/data-action="result-details"[^>]*><span>核价依据<\/span>/);
+  assert.doesNotMatch(html,/interpretation-originals|查看原文|取证记录/);
+  h.actions['result-details']();
+  assert.equal(h.elements.get('sheet').open,true);
+  assert.match(h.elements.get('sheet').innerHTML,/购买依据/);
+});
+
+test('empty home quick-fill chips populate the demand input without auto-submitting',async()=>{
+  const h=await harness();h.render(true);
+  assert.match(h.html(),/data-fill-prompt="iPhone 17 Pro 256GB 对比京东和淘宝"/);
+  const chip={dataset:{fillPrompt:'iPhone 17 Pro 256GB 对比京东和淘宝'},closest:sel=>sel==='[data-fill-prompt]'?chip:null};
+  h.documentEvents.get('click')({target:chip,preventDefault(){}});
+  assert.equal(h.state.draft.text,'iPhone 17 Pro 256GB 对比京东和淘宝');
+  assert.equal(h.elements.get('demand').value,'iPhone 17 Pro 256GB 对比京东和淘宝');
+  assert.equal(h.posts().length,0);
+});
