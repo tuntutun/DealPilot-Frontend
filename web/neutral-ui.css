@@ -84,9 +84,9 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .platform-result[data-platform=JD]{--platform-price:#e2231a}
 .chat-task .platform-tabs{padding:0 0 12px;gap:10px;display:flex;background:none;border-bottom:1px solid var(--line)}
 .chat-task .platform-tabs button,.chat-task .platform-tabs button.active{flex:1;min-width:0;min-height:56px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;text-align:left;color:#202020;background:#fff;line-height:1.6;transition:opacity 140ms ease}
-.chat-task .platform-tabs button.active{background:linear-gradient(105deg,#555 0%,#555 35%,#fff 100%);color:#fff;border-color:transparent}
-.chat-task .platform-tabs button[data-platform=TAOBAO_FAMILY].active{background:linear-gradient(105deg,#ff5000 0%,#ff5000 35%,#fff 100%)}
-.chat-task .platform-tabs button[data-platform=JD].active{background:linear-gradient(105deg,#e2231a 0%,#e2231a 35%,#fff 100%)}
+.chat-task .platform-tabs button.active{background:#f5f5f5;color:#202020;border:2px solid #626262;--platform-price:#202020}
+.chat-task .platform-tabs button[data-platform=TAOBAO_FAMILY].active{background:#fff7f2;border-color:#b83c00;--platform-price:#a93600}
+.chat-task .platform-tabs button[data-platform=JD].active{background:#fff5f5;border-color:#c51d15;--platform-price:#b51b13}
 .chat-task .platform-tabs button.active:after{display:none}
 .chat-task .platform-tabs button[aria-selected=false]{background:#fff;color:#202020;border-color:var(--line)}
 .chat-task .platform-result-content{padding:22px 0 24px}
@@ -135,7 +135,8 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .platform-summary-price{display:block;font-size:24px;font-weight:600;line-height:1.4;letter-spacing:-.6px;font-variant-numeric:tabular-nums;margin-top:3px;overflow-wrap:anywhere;color:inherit}
 .platform-summary-status{display:block;font-size:10px;font-weight:400;line-height:1.6;margin-top:4px;color:inherit}
 .chat-task .platform-tabs button:not(.active) :is(.platform-summary-name,.platform-summary-price,.platform-summary-status){color:#202020}
-.chat-task .platform-tabs button.active :is(.platform-summary-name,.platform-summary-price,.platform-summary-status){color:#fff}
+.chat-task .platform-tabs button.active :is(.platform-summary-name,.platform-summary-status){color:#202020}
+.chat-task .platform-tabs button.active .platform-summary-price{color:var(--platform-price)}
 .result-product{margin-bottom:22px}.result-product h3{font-size:20px;line-height:1.5}
 .result-product .result-spec{font-size:13px;color:#626262;line-height:1.8;margin-top:6px}
 .result-product .result-shop{font-size:12px;font-weight:400;line-height:1.8;color:#797979;margin-top:4px}

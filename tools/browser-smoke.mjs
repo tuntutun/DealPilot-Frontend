@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright';
+
+// Exercise the shipped page with synthetic data. The QA seam is never shipped.
+const root=path.resolve(fileURLToPath(new URL('../web/',import.meta.url)));
+const out=fileURLToPath(new URL('../.test-results/browser/',import.meta.url));
+await mkdir(out,{recursive:true});
+const checks=[],writes=[],pageErrors=[],externalRequests=[];
+const server=createServer(async(req,res)=>{
+  try{
+    const pathname=new URL(req.url,'http://localhost').pathname;
+    if(pathname.startsWith('/api/')){
+      if(req.method!=='GET'){
+        writes.push({method:req.method,path:pathname});
+        res.writeHead(405,{'content-type':'application/json'});res.end('{}');return;
+      }
+      res.setHeader('content-type','application/json');
+      res.end(pathname==='/api/tasks'?'[]':'{}');return;
+    }
+    const filename=path.resolve(root,pathname==='/'?'index.html':'.'+pathname);
+    if(!filename.startsWith(root+path.sep))throw Error('Path outside web root');
+    let data=await readFile(filename);
+    if(pathname==='/mobile-app.js'){
+      const source=data.toString(),exposed=source.replace(/\}\)\(\);\s*$/,
+        'window.__qa={state,render,selectResult,actions,quoteDetail};})();');
+      assert.notEqual(exposed,source,'controller QA boundary must exist');data=Buffer.from(exposed);
+    }
+    res.setHeader('cache-control','no-store');
+    res.setHeader('content-type',filename.endsWith('.css')?'text/css':filename.endsWith('.js')?'application/javascript':'text/html');
+    res.end(data);
+  }catch{res.writeHead(404);res.end('not found');}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin=`http://127.0.0.1:${server.address().port}`;
+let browser,page;
+const check=async(label,callback)=>{await callback();checks.push(label);console.log('PASS '+label);};
+const visible=selector=>page.locator(selector).isVisible();
+const resize=async(width,height=844)=>{
+  await page.setViewportSize({width,height});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+};
+const settle=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(animation=>
+  animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{}))));
+const shot=async name=>{await settle();await page.locator('#toast-region').evaluate(node=>{node.textContent='';});return page.screenshot({path:path.join(out,name+'.png')});};
+const offer=url=>page.evaluate(url=>window.dispatchEvent(new CustomEvent('dealpilot:product-link',{detail:{url}})),url);
+const noOverflow=async()=>assert.equal(await page.evaluate(()=>{
+  const scroller=document.querySelector('.chat-scroll');
+  return document.documentElement.scrollWidth<=innerWidth+1&&scroller.scrollWidth<=scroller.clientWidth+1;
+}),true,'page must fit the viewport horizontally');
+const syntheticRow=(platform,amount,ref)=>({platform,cart_frame_ref:ref,
+  purchase:{baseline:{status:'verified',amount_minor:amount,evidence_ref:ref,price_basis:'user_selected_cart_total'},benefits:[],offer_ledger:[]}});
+const task={id:'browser-synthetic-result',status:'COMPLETED',input:{text:'示例商品，白色 256GB'},
+  context:{guided:{step:'completed',platform:'JD'},runtime:{side:'SOURCE'},platform_reports:{
+    source:syntheticRow('JD',699800,'a'.repeat(32)),target:syntheticRow('TAOBAO_FAMILY',714900,'b'.repeat(32))}}};
+try{
+  browser=await chromium.launch({headless:true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1});
+  await context.route('**/*',route=>{
+    const url=route.request().url();
+    if(!url.startsWith(origin+'/')){externalRequests.push(url);return route.abort();}
+    return route.continue();
+  });
+  page=await context.newPage();page.on('pageerror',error=>pageErrors.push(error.message));
+  await page.goto(origin);await page.waitForFunction(()=>!!window.__qa);
+  await page.evaluate(()=>{clearInterval(__qa.state.timer);__qa.state.stream?.close();clearTimeout(__qa.state.streamRetry);});
+  await check('home preserves the three shopping steps',async()=>assert.equal(await page.locator('.flow-item').count(),3));
+  await check('home has no horizontal overflow',noOverflow);
+
+  await page.locator('#demand').fill('只要256G，预算8000');
+  await page.evaluate(()=>{
+    __qa.state.draft.quantity=2;__qa.state.draft.requirements='白色';
+    const pixels=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+    const file=new File([pixels],'example.png',{type:'image/png'});
+    window.__upload={file,url:URL.createObjectURL(file)};__qa.state.uploads=[window.__upload];
+    window.__originalInput=document.querySelector('#demand');
+  });
+  await offer('https://item.jd.com/123.html?track=old#section');
+  await check('clipboard observation preserves focused draft and image',async()=>assert.equal(await page.evaluate(()=>
+    document.querySelector('#demand')===window.__originalInput&&document.querySelector('#demand').value==='只要256G，预算8000'&&
+    __qa.state.uploads[0]===window.__upload&&__qa.state.draft.url===''&&!__qa.state.task),true));
+  await check('clipboard is only a suggestion before user reference',async()=>assert.equal(await visible('.home-clipboard'),true));
+  await page.evaluate(()=>document.querySelector('#demand').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true})));
+  await check('IME composition disables reference without losing the typed text',async()=>{
+    assert.equal(await page.locator('#clipboard-reference').isDisabled(),true);
+    assert.equal(await page.locator('#demand').inputValue(),'只要256G，预算8000');
+  });
+  await page.evaluate(()=>document.querySelector('#demand').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true})));
+  await check('IME completion restores reference',async()=>assert.equal(await page.locator('#clipboard-reference').isEnabled(),true));
+  await page.locator('[data-action=reference-product-link]').click();
+  await check('reference fills only URL and keeps original draft image and preferences',async()=>assert.equal(await page.evaluate(()=>
+    __qa.state.draft.url==='https://item.jd.com/123.html?track=old'&&__qa.state.draft.text==='只要256G，预算8000'&&
+    __qa.state.draft.quantity===2&&__qa.state.draft.requirements==='白色'&&__qa.state.uploads[0]===window.__upload&&
+    document.querySelector('#demand')===window.__originalInput&&!document.querySelector('.home-clipboard')),true));
+  await offer('https://item.m.jd.com/product/123.html?track=new');
+  await check('same product does not repeatedly interrupt after reference',async()=>assert.equal(await page.locator('.home-clipboard').count(),0));
+  await page.locator('[data-action=clear-home-link]').click();
+  await check('clearing the reference restores the same product suggestion',async()=>{
+    assert.equal(await visible('.home-clipboard'),true);assert.equal(await page.evaluate(()=>__qa.state.draft.url),'');
+  });
+  await page.locator('[data-action=reference-product-link]').click();
+  await check('restored suggestion is usable and preserves image and text',async()=>assert.equal(await page.evaluate(()=>
+    __qa.state.draft.url==='https://item.jd.com/123.html?track=old'&&__qa.state.uploads[0]===window.__upload&&
+    __qa.state.draft.text==='只要256G，预算8000'),true));
+  await page.locator('[data-action=clear-home-link]').click();await page.locator('[data-action=ignore-product-link]').click();
+  await offer('https://item.jd.com/123.html?track=another');
+  await check('explicit ignore suppresses the same product',async()=>assert.equal(await page.locator('.home-clipboard').count(),0));
+  await offer('https://detail.tmall.com/item.htm?id=456&name=白色+手机');
+  await check('different product can still be referenced',async()=>assert.equal(await visible('.home-clipboard'),true));
+  await page.locator('[data-action=reference-product-link]').click();
+  await check('reference preserves original query bytes across browser/native boundary',async()=>assert.equal(
+    await page.evaluate(()=>__qa.state.draft.url),'https://detail.tmall.com/item.htm?id=456&name=白色+手机'));
+  await page.locator('#demand').focus();await resize(390,440);
+  await check('keyboard-sized viewport keeps composer visible',async()=>assert.equal(await page.evaluate(()=>document.querySelector('.home-dock').getBoundingClientRect().bottom<=innerHeight+1),true));
+  await resize(390,844);
+  await check('keyboard dismissal retains draft and linked item',async()=>assert.equal(await page.evaluate(()=>
+    __qa.state.draft.text==='只要256G，预算8000'&&__qa.state.draft.url.includes('id=456')&&__qa.state.uploads[0]===window.__upload),true));
+  await shot('clipboard-restored');
+  await page.evaluate(task=>{
+    document.querySelector('#demand').blur();document.querySelector('#demand').value='';URL.revokeObjectURL(window.__upload.url);__qa.state.uploads=[];
+    Object.assign(__qa.state,{task,taskId:task.id,tasks:[task],sidebar:false,homeMenu:false,presentExistingTaskId:task.id,chatFollow:false});
+    __qa.state.draft.text='';__qa.state.draft.url='';__qa.render(true);document.querySelector('.chat-scroll').scrollTop=0;
+  },task);
+  await check('both platform cards render their own amount',async()=>{
+    assert.equal(await page.locator('.platform-summary-price').count(),2);
+    assert.match(await page.locator('.platform-tabs').innerText(),/6,998/);assert.match(await page.locator('.platform-tabs').innerText(),/7,149/);
+  });
+  const contrastResults=[];
+  for(const width of [320,360,390,430]){
+    await resize(width);
+    for(const platform of ['JD','TAOBAO_FAMILY']){
+      const selector=`.platform-tabs button[data-platform=${platform}]`;
+      await page.locator(selector).click();await settle();
+      await check(`${width}px ${platform}: selected card is readable and fits`,async()=>{
+        await noOverflow();
+        const measured=await page.locator(selector).evaluate(button=>{
+          const linear=x=>{x/=255;return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4;};
+          const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
+          const luminance=value=>rgb(value).map(linear).reduce((sum,n,i)=>sum+n*[0.2126,0.7152,0.0722][i],0);
+          const style=getComputedStyle(button),background=luminance(style.backgroundColor),rect=button.getBoundingClientRect();
+          return {selected:button.getAttribute('aria-selected'),background:style.backgroundColor,image:style.backgroundImage,border:parseFloat(style.borderTopWidth),
+            texts:[...button.querySelectorAll('.platform-summary-name,.platform-summary-price,.platform-summary-status')].map(node=>{
+              const foreground=luminance(getComputedStyle(node).color),r=node.getBoundingClientRect();
+              return {class:node.className,text:node.textContent,ratio:(Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05),
+                fits:r.left>=rect.left-1&&r.right<=rect.right+1&&node.scrollWidth<=node.clientWidth+1};
+            })};
+        });
+        assert.equal(measured.selected,'true');assert.equal(measured.image,'none','selected card needs a predictable light surface');
+        assert.equal(measured.border,2);assert.equal(measured.texts.length,3);
+        for(const text of measured.texts){assert.ok(text.ratio>=4.5,`${text.class}: contrast ${text.ratio.toFixed(2)}`);assert.equal(text.fits,true,`${text.class} must not clip`);}
+        contrastResults.push({width,platform,...measured});
+      });
+      await check(`${width}px ${platform}: unselected stays white with dark text`,async()=>assert.equal(await page.evaluate(()=>{
+        const s=getComputedStyle(document.querySelector('.platform-tabs [aria-selected=false]'));
+        return s.backgroundColor==='rgb(255, 255, 255)'&&s.color==='rgb(32, 32, 32)';
+      }),true));
+      await shot(`cards-${width}-${platform.toLowerCase()}`);
+    }
+  }
+  await resize(844,390);
+  await check('rotation retains the result and active platform',async()=>assert.equal(await page.evaluate(()=>
+    __qa.state.taskId==='browser-synthetic-result'&&document.querySelector('.platform-tabs [aria-selected=true]').dataset.platform==='TAOBAO_FAMILY'),true));
+  await resize(390,844);
+  await page.evaluate(()=>{
+    __qa.state.task.evidence_expired={at:'2026-12-09T00:00:00Z',names:['screen-'+ 'a'.repeat(32)+'.png']};__qa.quoteDetail(0);
+  });
+  await page.locator('#sheet details').evaluateAll(details=>details.forEach(item=>{item.open=true;}));
+  await check('expired screenshot shows a notice without loading a deleted image',async()=>{
+    assert.match(await page.locator('#sheet').innerText(),/截图已过期，已读取信息保留/);
+    assert.equal(await page.locator('#sheet img[src*="'+ 'a'.repeat(32)+'"]').count(),0);
+    assert.match(await page.locator('#sheet').innerText(),/6998/);
+  });
+  await check('UI checks invoke no shopping or backend mutations',async()=>assert.deepEqual(writes,[]));
+  await check('UI checks make no external requests',async()=>assert.deepEqual(externalRequests,[]));
+  await check('no uncaught browser exception',async()=>assert.deepEqual(pageErrors,[]));
+  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:checks.length,checks,contrastResults,
+    scope:'Synthetic frontend only; no model, live platform, OS clipboard permission or Android runtime.'},null,2));
+  console.log(`Browser smoke passed: ${checks.length} checks`);
+}catch(error){
+  if(page)await shot('failure').catch(()=>{});
+  await writeFile(path.join(out,'failure.json'),JSON.stringify({passed:checks.length,checks,error:String(error),writes,pageErrors,externalRequests},null,2));
+  console.error(error);process.exitCode=1;
+}finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

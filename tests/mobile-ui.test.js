@@ -868,8 +868,11 @@ test('native product link only offers a reference and never submits a task',asyn
   assert.equal(h.state.draft.url,'https://item.jd.com/123.html');assert.equal(h.state.draft.text,'预算8000，只要256G');
   assert.equal(h.state.uploads[0],upload);assert.equal(h.posts().length,0);
   h.actions['clear-home-link']();assert.equal(h.state.draft.text,'预算8000，只要256G');
+  assert.match(h.html(),/home-clipboard-title/);
   h.windowEvents.get('dealpilot:product-link')({detail:{url:'https://item.m.jd.com/product/123.html'}});
-  assert.doesNotMatch(h.html(),/home-clipboard-title/);
+  assert.match(h.html(),/home-clipboard-title/);
+  h.actions['reference-product-link']();assert.equal(h.state.draft.url,'https://item.jd.com/123.html');
+  assert.equal(h.state.uploads[0],upload);assert.equal(h.posts().length,0);
 });
 
 test('clipboard reference cannot alter an uncertain or in-flight submission',async()=>{
@@ -897,4 +900,18 @@ test('untrusted clipboard payload is rejected and a clear notification removes a
   assert.doesNotMatch(h.html(),/home-clipboard-title/);
   receive({detail:{url:'https://item.jd.com/123.html'}});assert.match(h.html(),/home-clipboard-title/);
   receive({detail:{url:''}});assert.doesNotMatch(h.html(),/home-clipboard-title/);assert.equal(h.posts().length,0);
+});
+
+test('expired images show a notice without loading deleted files or hiding read amounts',async()=>{
+  const ref='a'.repeat(32),fresh='b'.repeat(32),t={id:'task-a',status:'COMPLETED',input:{text:'示例商品'},
+    context:{guided:{step:'result'},platform_reports:{source:{platform:'JD',cart_frame_ref:ref,
+      offer_evidence:[{url:'/artifacts/task-a/screen-'+ref+'.jpg?view=1'},{ref:fresh,url:'/artifacts/task-a/screen-'+fresh+'.png'}],
+      purchase:{baseline:{status:'verified',amount_minor:12300,evidence_ref:ref,price_basis:'user_selected_cart_total'},benefits:[]}}}},
+    evidence_expired:{at:'2026-12-09T00:00:00Z',names:['screen-'+ref+'.png','screen-'+ref+'.jpg']}};
+  const h=await harness();h.attach(t);h.render(true);h.quoteDetail(0);
+  const html=h.elements.get('sheet').innerHTML;
+  assert.match(html,/截图已过期，已读取信息保留/);
+  assert.doesNotMatch(html,new RegExp('src="[^" ]*screen-'+ref));
+  assert.match(html,new RegExp('src="[^" ]*screen-'+fresh));
+  assert.match(h.html(),/123/);assert.equal(h.posts().length,0);
 });

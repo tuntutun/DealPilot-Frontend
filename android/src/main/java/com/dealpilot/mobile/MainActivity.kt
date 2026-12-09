@@ -40,6 +40,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -63,6 +65,9 @@ class MainActivity : Activity() {
     private var pageFailed = false
     private var pendingTaskId: String? = null
     private var savedWebState: Bundle? = null
+    private var exportJob: Job? = null
+    private var exportTransfer: LocalExportTransfer? = null
+    private var exportDialog: AlertDialog? = null
     private var activityResumed = false
     private var workbenchReady = false
     private var clipboardListening = false
@@ -150,18 +155,7 @@ class MainActivity : Activity() {
                     return true
                 }
             }
-            setDownloadListener { url, _, disposition, mime, _ ->
-                val uri = Uri.parse(url)
-                if (isWorkbenchUrl(url)) {
-                    val name = android.webkit.URLUtil.guessFileName(url, disposition, mime).substringAfterLast('/')
-                    val request = android.app.DownloadManager.Request(uri)
-                        .addRequestHeader("Cookie", "dp_mobile_session=${controller.token}")
-                        .setTitle(name).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name)
-                    (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(request)
-                    toast("导出文件将保存到手机下载目录")
-                }
-            }
+            setDownloadListener { url, _, _, _, _ -> exportRecord(url) }
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         startup = LinearLayout(this).apply {
@@ -460,8 +454,42 @@ class MainActivity : Activity() {
             if (!isFinishing && !isDestroyed && result != "false") nativeBack()
         }
     }
+    private fun exportRecord(url: String) {
+        val request=LocalExportRequest.parse(url,controller.url)
+            ?: return toast("这个链接不能作为记录导出")
+        if(exportJob?.isActive==true)return toast("正在导出，请等待完成或取消")
+        val transfer=LocalExportTransfer();exportTransfer=transfer
+        val token=controller.token
+        val progress=AlertDialog.Builder(this).setTitle("正在导出记录")
+            .setMessage("完成后保存到下载目录的 DealPilot 文件夹。")
+            .setNegativeButton("取消") { _, _ -> transfer.cancel() }
+            .setCancelable(false).create()
+        exportDialog=progress;progress.show()
+        exportJob=scope.launch {
+            var failed=false
+            try {
+                val name=withContext(Dispatchers.IO) {
+                    transfer.download(request,token,MediaStoreExportDestination(applicationContext.contentResolver))
+                }
+                toast("已保存到下载目录 / DealPilot：$name")
+            } catch(cancelled: CancellationException) { throw cancelled
+            } catch(cancelled: ExportCancelled) { toast("已取消导出")
+            } catch(error: Exception) { failed=true
+            } finally {
+                progress.dismiss();if(exportDialog===progress)exportDialog=null
+                if(exportTransfer===transfer)exportTransfer=null
+            }
+            if(failed && !isFinishing && !isDestroyed) {
+                exportDialog=AlertDialog.Builder(this@MainActivity).setTitle("导出未完成")
+                    .setMessage("连接可能已中断，或文件暂时无法保存。可以重试；若服务已重启，请重新打开记录后导出。")
+                    .setPositiveButton("重试") { _, _ -> exportRecord(url) }
+                    .setNegativeButton("取消",null).show()
+            }
+        }
+    }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     override fun onDestroy() {
+        exportTransfer?.cancel();exportDialog?.dismiss();exportDialog=null
         activityResumed = false
         syncProductLinkClipboard()
         pendingProductLink = null

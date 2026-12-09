@@ -43,6 +43,29 @@ test('reference preserves all draft fields and only fills the existing link fiel
   assert.equal(state.offer('https://item.m.jd.com/product/123.html?track=new'),false);
 });
 
+test('shared native/web link vectors preserve exact validated URLs',()=>{
+  for(const item of require('./shared/product-links.json')){
+    const actual=ProductLink.parse(item.input);
+    assert.deepEqual(actual?{url:actual.url,platform:actual.platform}:null,item.expected,item.id);
+  }
+});
+
+test('clearing an attached reference restores it without forgetting explicit dismissals',()=>{
+  const state=ProductLink.create(),draft={text:'只要256G',url:''},url='https://item.jd.com/123.html';
+  state.offer(url);state.reference(draft);assert.equal(state.current(draft),null);
+  state.release(draft.url);draft.url='';assert.equal(state.current(draft).url,url);
+  state.reference(draft);state.offer('普通文字');state.release(draft.url);draft.url='';
+  state.offer(url);assert.equal(state.current(draft).url,url);
+  state.dismiss();state.release(url);state.offer(url);assert.equal(state.current(draft),null);
+});
+
+test('submitted references stay quiet when the draft is reset; replacement can be restored independently',()=>{
+  const state=ProductLink.create(),draft={url:''};state.offer('https://item.jd.com/123.html');state.reference(draft);
+  draft.url='';assert.equal(state.current(draft),null,'submission resets must not re-prompt');
+  state.offer('https://item.jd.com/456.html');state.reference(draft);state.release(draft.url);draft.url='';
+  assert.equal(state.current(draft).url,'https://item.jd.com/456.html');
+});
+
 test('ignored items stay quiet across tracking changes and new invalid clipboard clears the card',()=>{
   const state=ProductLink.create();state.offer('https://item.jd.com/123.html?track=old');state.dismiss();
   assert.equal(state.offer('https://item.jd.com/123.html?track=new'),false);

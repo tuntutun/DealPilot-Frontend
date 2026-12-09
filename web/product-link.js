@@ -43,8 +43,9 @@
           platform='TAOBAO_FAMILY';
         if(!platform&&['u.jd.com','3.cn'].includes(host)&&/^\/[A-Za-z0-9_-]{1,128}\/?$/.test(path))platform='JD';
         if(!platform&&['m.tb.cn','e.tb.cn'].includes(host)&&/^\/h\.[A-Za-z0-9]{1,128}\/?$/.test(path))platform='TAOBAO_FAMILY';
-        u.hash='';
-        if(platform)return {url:u.href,platform,key:platform+':'+(item?'item:'+item+(u.searchParams.get('skuId')?':sku:'+u.searchParams.get('skuId'):''):host+path)};
+        // Keep query bytes and casing exactly as native URI does. URL is only
+        // used for validation/identity, never to reserialize a signed share URL.
+        if(platform)return {url:raw.split('#',1)[0],platform,key:platform+':'+(item?'item:'+item+(u.searchParams.get('skuId')?':sku:'+u.searchParams.get('skuId'):''):host+path)};
       }catch{}
     }
     return null;
@@ -52,10 +53,10 @@
 
   function create(){
     let candidate=null;
-    const ignored=new Set();
-    const remember=key=>{ignored.add(key);if(ignored.size>64)ignored.delete(ignored.values().next().value);};
+    const dismissed=new Set(),referenced=new Set();
+    const remember=(set,key)=>{set.add(key);if(set.size>64)set.delete(set.values().next().value);};
     function current(draft={}){
-      if(!candidate)return null;
+      if(!candidate||referenced.has(candidate.key))return null;
       if([draft.url,draft.text].some(value=>parse(value)?.key===candidate.key))return null;
       return {...candidate};
     }
@@ -63,16 +64,17 @@
       offer(value){
         const next=parse(value);
         if(!next){const changed=!!candidate;candidate=null;return changed;}
-        if(ignored.has(next.key)){const changed=!!candidate;candidate=null;return changed;}
+        if(dismissed.has(next.key)){const changed=!!candidate;candidate=null;return changed;}
         if(candidate?.key===next.key)return false;
         candidate=next;return true;
       },
       current,
-      dismiss(){if(candidate)remember(candidate.key);candidate=null;},
+      dismiss(){if(candidate)remember(dismissed,candidate.key);candidate=null;},
+      release(value){const key=parse(value)?.key;if(key)referenced.delete(key);},
       reference(draft){
         if(!candidate||!draft||!current(draft))return false;
         draft.url=candidate.url;
-        remember(candidate.key);candidate=null;
+        remember(referenced,candidate.key);
         return true;
       },
     };
