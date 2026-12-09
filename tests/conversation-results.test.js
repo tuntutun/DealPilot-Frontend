@@ -246,3 +246,14 @@ test('collapsed dossier reuses deduplicated source records and keeps screenshot 
   assert.equal(Results.renderDossier({},{}),'');
   assert.doesNotMatch(Results.renderDossier(value,{quoteIndex:null}),/data-quote/);
 });
+
+
+test('compact tabs keep confirmed identity, escape text, and never borrow unverified product data',()=>{
+  const unverified={product:'未核实商品',selectedCount:2,purchase:{}};
+  assert.match(Results.renderPlatformTab({row:unverified,label:'京东'}),/已勾选 2 件/);
+  assert.doesNotMatch(Results.renderPlatformTab({row:unverified}),/未核实商品|platform-summary-price/);
+  const row={...unverified,itemDetailsComplete:true,items:[{title:'手机 <Pro>'}]};
+  assert.match(Results.renderPlatformTab({row,label:'京东'}),/手机 &lt;Pro&gt;/);
+  row.purchase.interpretation={identity:{status:'mismatch'}};
+  assert.doesNotMatch(Results.renderPlatformTab({row}),/手机/);
+});

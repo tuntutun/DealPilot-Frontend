@@ -505,6 +505,15 @@
     const note=verified?(row.basket?'购物车合计已核实':'购物车金额已核实'):'金额尚未核实';
     return `<span class="platform-summary-name">${esc(page.label||'平台待确认')}</span><strong class="platform-summary-price">${esc(amount)}</strong><small class="platform-summary-status">${note}</small>`;
   }
+  // Compact platform tabs keep amounts in the report where scope and conditions
+  // are visible. Product text is shown only from the existing verified projection.
+  function renderPlatformTab(page={}) {
+    const row=page.row,value=row?purchase(row):page.preview||{},items=list(row?.items);
+    const confirmed=row?.itemDetailsComplete===true&&value.interpretation?.identity?.status!=='mismatch';
+    const product=confirmed?text((items.length===1?items[0]?.title:'')||row?.product):'';
+    const label=product||(Number.isInteger(row?.selectedCount)?'已勾选 '+row.selectedCount+' 件':'购物车核价');
+    return `<span class="platform-summary-name">${esc(page.label||'平台待确认')}</span><small class="platform-tab-product">${esc(label)}</small>`;
+  }
   function renderProductHeader(page={}) {
     const row=page.row,value=row?purchase(row):page.preview||{},items=list(row?.items),single=items.length===1?items[0]:null;
     const confirmed=row?.itemDetailsComplete===true&&value.interpretation?.identity?.status!=='mismatch';
@@ -646,5 +655,5 @@
     }
     for (const child of [...current.childNodes]) if (!used.has(child)) current.removeChild(child);
   }
-  return {purchase, policies, observedRows, renderPolicies, renderPlatformSummary, renderProductHeader, renderDossier, renderConclusion, renderRevealControls, swipeIndex, patchNode};
+  return {purchase, policies, observedRows, renderPolicies, renderPlatformSummary, renderPlatformTab, renderProductHeader, renderDossier, renderConclusion, renderRevealControls, swipeIndex, patchNode};
 });

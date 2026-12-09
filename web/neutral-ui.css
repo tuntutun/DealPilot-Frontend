@@ -190,3 +190,9 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-title{font-size:13px;color:#626262}
 .offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition{border-top:0;padding-top:0;margin-top:2px}
 .offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition:before{display:none}
+
+/* Approved compact Demo tabs and graphite App mark. Existing offer cards stay intact. */
+.home-header .dp-menu-button{background:none;box-shadow:none;border-radius:12px}
+.dp-app-mark{display:block;width:32px;height:32px}
+.chat-task .platform-tabs button,.chat-task .platform-tabs button.active{min-height:60px;padding:10px 12px}
+.platform-tab-product{display:block;font-size:11px;line-height:1.55;font-weight:400;margin-top:3px;overflow-wrap:anywhere;color:inherit}

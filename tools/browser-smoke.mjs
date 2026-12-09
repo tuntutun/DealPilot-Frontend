@@ -30,7 +30,7 @@ const server=createServer(async(req,res)=>{
       assert.notEqual(exposed,source,'controller QA boundary must exist');data=Buffer.from(exposed);
     }
     res.setHeader('cache-control','no-store');
-    res.setHeader('content-type',filename.endsWith('.css')?'text/css':filename.endsWith('.js')?'application/javascript':'text/html');
+    res.setHeader('content-type',filename.endsWith('.svg')?'image/svg+xml':filename.endsWith('.css')?'text/css':filename.endsWith('.js')?'application/javascript':'text/html');
     res.end(data);
   }catch{res.writeHead(404);res.end('not found');}
 });
@@ -70,6 +70,10 @@ try{
   await page.evaluate(()=>{clearInterval(__qa.state.timer);__qa.state.stream?.close();clearTimeout(__qa.state.streamRetry);});
   await check('home preserves the three shopping steps',async()=>assert.equal(await page.locator('.flow-item').count(),3));
   await check('home has no horizontal overflow',noOverflow);
+  await check('DP App logo loads as an image',async()=>{
+    await page.locator('.dp-app-mark').evaluate(image=>image.decode());
+    assert.equal(await page.locator('.dp-app-mark').evaluate(image=>image.naturalWidth>0),true);
+  });
 
   await page.locator('#demand').fill('只要256G，预算8000');
   await page.evaluate(()=>{
@@ -125,9 +129,11 @@ try{
     Object.assign(__qa.state,{task,taskId:task.id,tasks:[task],sidebar:false,homeMenu:false,presentExistingTaskId:task.id,chatFollow:false});
     __qa.state.draft.text='';__qa.state.draft.url='';__qa.render(true);document.querySelector('.chat-scroll').scrollTop=0;
   },task);
-  await check('both platform cards render their own amount',async()=>{
-    assert.equal(await page.locator('.platform-summary-price').count(),2);
-    assert.match(await page.locator('.platform-tabs').innerText(),/6,998/);assert.match(await page.locator('.platform-tabs').innerText(),/7,149/);
+  await check('compact tabs keep platform labels and leave totals in their own reports',async()=>{
+    assert.equal(await page.locator('.platform-tab-product').count(),2);
+    assert.equal(await page.locator('.platform-summary-price').count(),0);
+    assert.match(await page.locator('.platform-result[data-platform=JD]').textContent(),/6,?998/);
+    assert.match(await page.locator('.platform-result[data-platform=TAOBAO_FAMILY]').textContent(),/7,?149/);
   });
   const contrastResults=[],contrastWarnings=[];
   for(const width of [320,360,390,430]){
@@ -148,14 +154,14 @@ try{
           return {selected:button.getAttribute('aria-selected'),background:style.backgroundColor,image:style.backgroundImage,border:parseFloat(style.borderTopWidth),
             contrastMeasurement:stops?.length?'gradient-stop-colors; not per-glyph pixels':'solid-background-color',
             matchingPanel:document.getElementById(button.getAttribute('aria-controls'))?.getAttribute('aria-hidden')==='false',
-            texts:[...button.querySelectorAll('.platform-summary-name,.platform-summary-price,.platform-summary-status')].map(node=>{
+            texts:[...button.querySelectorAll('.platform-summary-name,.platform-tab-product')].map(node=>{
               const foreground=luminance(getComputedStyle(node).color),r=node.getBoundingClientRect();
               const stopContrasts=backgrounds.map(color=>{const background=luminance(color);return {background:color,ratio:(Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05)};});
               return {class:node.className,text:node.textContent,color:getComputedStyle(node).color,ratio:Math.min(...stopContrasts.map(stop=>stop.ratio)),stopContrasts,
                 fits:r.left>=rect.left-1&&r.right<=rect.right+1&&node.scrollWidth<=node.clientWidth+1};
             })};
         });
-        assert.equal(measured.selected,'true');assert.equal(measured.matchingPanel,true);assert.equal(measured.texts.length,3);
+        assert.equal(measured.selected,'true');assert.equal(measured.matchingPanel,true);assert.equal(measured.texts.length,2);
         for(const text of measured.texts)assert.equal(text.fits,true,`${text.class} must not clip`);
         contrastResults.push({width,platform,...measured});
         const lowContrast=measured.texts.filter(text=>text.ratio<4.5);
