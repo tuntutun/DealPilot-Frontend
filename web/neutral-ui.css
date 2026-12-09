@@ -165,3 +165,28 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .result-dossier .dossier-evidence{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:12px 0;margin-top:8px;border-top:1px solid var(--line);font-size:12px;color:#626262;background:none;text-align:left}
 .dossier-evidence .ic{width:16px;height:16px}
 @media(max-width:370px){.platform-summary-price{font-size:22px;letter-spacing:-.6px}.chat-task .platform-tabs button,.chat-task .platform-tabs button.active{padding:11px 10px}.conclusion-total strong{font-size:37px}.offer-conclusion .conclusion-saving{font-size:23px}.conclusion-amounts{gap:10px}.result-product h3{font-size:19px}}
+/* Offer conclusion emphasis (0.5.101): each kind of offer gets its own colour,
+   each offer is a card, conditions are set apart from what the offer gives. */
+.platform-result[data-platform=TAOBAO_FAMILY]{--platform-tint:#fff4ed}
+.platform-result[data-platform=JD]{--platform-tint:#fdf0ef}
+.offer-interpretation{--offer-tone:#626262;--offer-tint:#f6f6f6}
+.offer-interpretation [data-ui-key="interpretation:opportunities"]{--offer-tone:var(--platform-price,#c2410c);--offer-tint:var(--platform-tint,#fff4ed)}
+.offer-interpretation [data-ui-key="interpretation:rewards"]{--offer-tone:#1c6b4e;--offer-tint:#eef6f1}
+.offer-interpretation [data-ui-key="interpretation:benefits"]{--offer-tone:#295e9d;--offer-tint:#eef3fa}
+.offer-interpretation [data-ui-key="interpretation:membership"]{--offer-tone:#7a5a1e;--offer-tint:#faf4e8}
+.offer-interpretation .interpretation-section{border-top:0;padding-top:0;margin:22px 0 0}
+.offer-interpretation .interpretation-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.offer-interpretation .interpretation-heading h4{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600;color:#202020}
+.offer-interpretation .interpretation-heading h4:before{content:"";width:4px;height:15px;border-radius:2px;background:var(--offer-tone)}
+.offer-interpretation .interpretation-heading>span{font-size:11px;line-height:1.4;padding:3px 8px;border-radius:999px;background:#faf4e8;color:#7a5a1e;white-space:nowrap}
+.offer-interpretation .interpretation-row{margin:0 0 8px;padding:12px 14px;border-radius:12px;background:var(--offer-tint)}
+.offer-interpretation .interpretation-row:last-child{margin-bottom:0}
+.offer-interpretation .interpretation-row p{margin:4px 0 0;font-size:13px;line-height:1.7;color:#4a4a4a}
+.offer-interpretation .interpretation-row .interpretation-title{margin:0;font-size:16px;line-height:1.5;font-weight:600;color:var(--offer-tone)}
+.offer-interpretation .interpretation-row .interpretation-condition{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.1);font-size:12px!important;line-height:1.7;color:#7a7a7a}
+.offer-interpretation .interpretation-row .interpretation-condition:before{content:"条件";display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;font-size:10px;line-height:16px;vertical-align:1px;background:rgba(0,0,0,.06);color:#626262}
+.offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-row{padding:0 0 0 12px;background:none;border-radius:0;position:relative}
+.offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-row:before{content:"";position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:#b0b0b0}
+.offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-title{font-size:13px;color:#626262}
+.offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition{border-top:0;padding-top:0;margin-top:2px}
+.offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition:before{display:none}
