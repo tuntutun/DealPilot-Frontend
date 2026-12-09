@@ -107,3 +107,13 @@ test('one return-coupon promise with OCR and scope disagreement is displayed onc
   value.interpretation.rows=[a,{...b,condition:b.condition.replace('8天','9天')}];html=C.renderConclusion(value);
   assert.equal((html.match(/class="interpretation-row"/g)||[]).length,2);
 });
+test('0.5.100 subsidy rows keep the page wording and amounts while eligibility is unconfirmed',()=>{
+  const real=require('./fixtures/offer-subsidy-100.json');
+  const value=C.purchase({source:structuredClone(real),platform:'TAOBAO_FAMILY',purchase:structuredClone(real.purchase)});
+  const html=C.renderConclusion(value);
+  assert.match(html,/国家补贴待确认/);
+  assert.match(html,/页面显示：领取国家补贴15%；领国家补贴省50\.85/);
+  assert.match(html,/领取资格、实际减免及叠加条件待确认/);
+  assert.equal((html.replace(/<[^>]+>/g,' ').match(/国家补贴待确认/g)||[]).length,1);
+  assert.doesNotMatch(html,/政府补贴待确认/);
+});

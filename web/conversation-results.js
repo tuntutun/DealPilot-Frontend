@@ -488,7 +488,11 @@
     if(subsidies.length&&(subsidies.length>1||report.identity?.status!=='match')&&subsidies.every(row=>!row.editorial_status||['structured_fallback','local_fallback','local'].includes(row.editorial_status))){
       const index=rows.indexOf(subsidies[0]);
       for(const row of subsidies)rows.splice(rows.indexOf(row),1);
-      rows.splice(index,0,{section:'opportunities',source_ids:subsidies.flatMap(row=>list(row.source_ids)),title:'政府补贴待确认',description:'',condition:'领取资格、实际减免及叠加条件待确认'});
+      // 0.5.100: keep the page's own subsidy wording and amounts ("领取国家补贴15%",
+      // "领国家补贴省50.85"); only eligibility and stacking remain unconfirmed.
+      const shown=[...new Set(subsidies.map(row=>text(row.title)).filter(Boolean))].join('；');
+      const kind=/国家补贴|国补/.test(subsidies.map(row=>row.title+'；'+row.description).join('；'))?'国家补贴':'政府补贴';
+      rows.splice(index,0,{section:'opportunities',source_ids:subsidies.flatMap(row=>list(row.source_ids)),title:kind+'待确认',description:shown?'页面显示：'+shown:'',condition:'领取资格、实际减免及叠加条件待确认'});
     }
     return rows;
   }

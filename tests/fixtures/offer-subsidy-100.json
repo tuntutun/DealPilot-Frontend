@@ -1,0 +1,1086 @@
+{
+ "platform": "TAOBAO_FAMILY",
+ "title": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+ "purchase": {
+  "version": 1,
+  "baseline": {
+   "id": "current_selection",
+   "label": "你勾选的待结算商品合计",
+   "status": "verified",
+   "amount_minor": 67800,
+   "price_basis": "user_selected_cart_total",
+   "evidence_ref": "6d817301a34d45baafbd71c7786f1a62",
+   "observed_at": "2026-12-09T07:41:41.278+00:00",
+   "product": null,
+   "configuration": null,
+   "quantity": null,
+   "shop": null,
+   "checkout_label": "结算(1)",
+   "checkout_condition": null,
+   "extra_spend_minor": 0,
+   "savings_minor": null,
+   "selected_count": 1,
+   "items": [
+    {
+     "title": "【重磅新品】小米手环11智能手环",
+     "shop": "天猫 小米官方旗舰店",
+     "spec": "小米手环11 NFC版、银色",
+     "quantity": 2,
+     "row_bounds": [
+      0,
+      403,
+      1080,
+      778
+     ],
+     "details_missing": null,
+     "row_evidence": {
+      "source": "image_and_ocr",
+      "ref": "6d817301a34d45baafbd71c7786f1a62",
+      "coordinate_space": "normalized_1000",
+      "geometry_source": "model_box_with_ocr",
+      "quantity_bounds": [
+       410,
+       434,
+       997,
+       471
+      ],
+      "quantity_crop_used": false
+     }
+    }
+   ],
+   "item_details_complete": false,
+   "observing": false
+  },
+  "offer_ledger": [
+   {
+    "label": "淘金币",
+    "type": "COINS",
+    "kind": "COINS",
+    "amount_minor": null,
+    "threshold_minor": null,
+    "percent_off": null,
+    "scope": "ITEM",
+    "state": "UNKNOWN",
+    "stacking": "UNKNOWN",
+    "condition": "淘金币；淘金币可抵2.89元起",
+    "applied": "UNKNOWN",
+    "source_text": "淘金币；淘金币可抵2.89元起",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_bounds": [
+     22,
+     1041,
+     508,
+     1102
+    ],
+    "source_fragments": [
+     "淘金币",
+     "淘金币可抵2.89元起"
+    ],
+    "coordinate_space": "pixels",
+    "text": "淘金币；淘金币可抵2.89元起",
+    "available": null,
+    "evidence_binding": "model_region",
+    "application": "observed",
+    "checks": [],
+    "verification": "image_verified",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:06.839852+00:00",
+    "fact_id": "a0af3b93665b2824b00b",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "benefit_type": "coin_redemption",
+    "claim_status": "unknown",
+    "application_basis": "not_cash",
+    "eligibility": "unconfirmed",
+    "reward": {
+     "quantity": null,
+     "unit": "淘金币",
+     "quantity_basis": "unknown",
+     "status": "conditional",
+     "direction": "redemption",
+     "program": "淘金币",
+     "condition": "淘金币；淘金币可抵2.89元起",
+     "expiry_text": null,
+     "redemption_text": "淘金币可抵2.89元起",
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "source_variants": [
+     {
+      "text": "淘金币；淘金币可抵2.89元起",
+      "source_text": "淘金币；淘金币可抵2.89元起",
+      "condition": "淘金币；淘金币可抵2.89元起",
+      "verification": "image_verified",
+      "state": "UNKNOWN",
+      "application": "observed",
+      "application_basis": "not_cash",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:06.839852+00:00",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_bounds": [
+       22,
+       1041,
+       508,
+       1102
+      ],
+      "coordinate_space": "pixels",
+      "scope": "ITEM",
+      "stacking": "UNKNOWN",
+      "available": null,
+      "eligibility": "unconfirmed",
+      "claim_status": "unknown",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ]
+     }
+    ],
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       22,
+       1041,
+       508,
+       1102
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "display": {
+     "title": "淘金币",
+     "terms": []
+    }
+   },
+   {
+    "text": "领取国家补贴15%",
+    "state": "CLAIMABLE",
+    "source_text": "领取国家补贴15%",
+    "applied": "CONDITIONAL",
+    "stacking": "UNKNOWN",
+    "amount_minor": null,
+    "threshold_minor": null,
+    "percent_off": 15,
+    "kind": "SUBSIDY",
+    "scope": "UNKNOWN",
+    "available": null,
+    "label": "领取国家补贴15%",
+    "type": "SUBSIDY",
+    "condition": "领取国家补贴15%",
+    "evidence_ref": "1349485a23ee44bd927e360b7b1b5cc5",
+    "application": "conditional",
+    "checks": [],
+    "verification": "image_verified",
+    "source_surface": "product_detail",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:02.507300+00:00",
+    "fact_id": "016c0fbef3d37b6536ce",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "benefit_type": "cash_discount",
+    "claim_status": "claimable",
+    "application_basis": "unconfirmed",
+    "eligibility": "unconfirmed",
+    "source_variants": [
+     {
+      "text": "领取国家补贴15%",
+      "source_text": "领取国家补贴15%",
+      "condition": "领取国家补贴15%",
+      "verification": "image_verified",
+      "state": "CLAIMABLE",
+      "application": "conditional",
+      "application_basis": "unconfirmed",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:02.507300+00:00",
+      "evidence_ref": "1349485a23ee44bd927e360b7b1b5cc5",
+      "scope": "UNKNOWN",
+      "stacking": "UNKNOWN",
+      "available": null,
+      "eligibility": "unconfirmed",
+      "claim_status": "claimable",
+      "evidence_refs": [
+       "1349485a23ee44bd927e360b7b1b5cc5"
+      ]
+     }
+    ],
+    "evidence_regions": [],
+    "display": {
+     "title": "领取国家补贴15%",
+     "terms": []
+    }
+   },
+   {
+    "text": "领国家补贴省50.85",
+    "state": "UNKNOWN",
+    "source_text": "领国家补贴省50.85",
+    "applied": "CONDITIONAL",
+    "stacking": "UNKNOWN",
+    "amount_minor": 5085,
+    "threshold_minor": null,
+    "percent_off": null,
+    "kind": "SUBSIDY",
+    "scope": "UNKNOWN",
+    "available": null,
+    "label": "领国家补贴省50.85",
+    "type": "SUBSIDY",
+    "condition": "领国家补贴省50.85",
+    "evidence_ref": "1349485a23ee44bd927e360b7b1b5cc5",
+    "application": "conditional",
+    "checks": [
+     "AMOUNT_FROM_TEXT"
+    ],
+    "verification": "image_verified",
+    "source_surface": "product_detail",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:02.507300+00:00",
+    "fact_id": "2fe7847d1b3213f97d8d",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "benefit_type": "cash_discount",
+    "claim_status": "unknown",
+    "application_basis": "unconfirmed",
+    "eligibility": "unconfirmed",
+    "source_variants": [
+     {
+      "text": "领国家补贴省50.85",
+      "source_text": "领国家补贴省50.85",
+      "condition": "领国家补贴省50.85",
+      "verification": "image_verified",
+      "state": "UNKNOWN",
+      "application": "conditional",
+      "application_basis": "unconfirmed",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:02.507300+00:00",
+      "evidence_ref": "1349485a23ee44bd927e360b7b1b5cc5",
+      "scope": "UNKNOWN",
+      "stacking": "UNKNOWN",
+      "available": null,
+      "eligibility": "unconfirmed",
+      "claim_status": "unknown",
+      "evidence_refs": [
+       "1349485a23ee44bd927e360b7b1b5cc5"
+      ]
+     }
+    ],
+    "evidence_regions": [],
+    "display": {
+     "title": "领国家补贴省50.85",
+     "terms": []
+    }
+   },
+   {
+    "label": "积分奖励",
+    "kind": "POINTS",
+    "text": "天猫积分购买预计可得33积分",
+    "source_text": "天猫积分购买预计可得33积分",
+    "condition": "天猫积分购买预计可得33积分",
+    "amount_minor": null,
+    "threshold_minor": null,
+    "percent_off": null,
+    "state": "UNKNOWN",
+    "applied": "CONDITIONAL",
+    "application": "observed",
+    "benefit_type": "points",
+    "verification": "image_observed",
+    "evidence_origin": "saved_image_ocr",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "evidence_bounds": [
+     40,
+     1159,
+     544,
+     1194
+    ],
+    "coordinate_space": "pixels",
+    "evidence_binding": "ocr_reward_region",
+    "source_fragments": [
+     "天猫积分购买预计可得33积分"
+    ],
+    "observed_reward": {
+     "quantity": 33,
+     "unit": "积分"
+    },
+    "checks": [
+     "needs_independent_confirmation"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:06.839852+00:00",
+    "fact_id": "e359305c9c84510982ba",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "claim_status": "unknown",
+    "application_basis": "not_cash",
+    "eligibility": "unconfirmed",
+    "reward": {
+     "quantity": 33,
+     "unit": "积分",
+     "quantity_basis": "estimated",
+     "status": "conditional",
+     "direction": "earned",
+     "program": "天猫积分",
+     "condition": "天猫积分购买预计可得33积分",
+     "expiry_text": null,
+     "redemption_text": null,
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "source_variants": [
+     {
+      "text": "天猫积分购买预计可得33积分",
+      "source_text": "天猫积分购买预计可得33积分",
+      "condition": "天猫积分购买预计可得33积分",
+      "verification": "image_observed",
+      "state": "UNKNOWN",
+      "application": "observed",
+      "application_basis": "not_cash",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:06.839852+00:00",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_bounds": [
+       40,
+       1159,
+       544,
+       1194
+      ],
+      "coordinate_space": "pixels",
+      "eligibility": "unconfirmed",
+      "claim_status": "unknown",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ]
+     }
+    ],
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       40,
+       1159,
+       544,
+       1194
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "display": {
+     "title": "积分奖励",
+     "terms": []
+    }
+   }
+  ],
+  "offer_rules": [
+   {
+    "id": "7fc84e78e2fec6d17683",
+    "kind": "included_benefits",
+    "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益",
+    "scope": "display_price",
+    "scope_label": "当前展示价说明",
+    "applies_to_text": "适用范围以该区域原文为准",
+    "verification": "image_observed",
+    "evidence_origin": "saved_image_ocr",
+    "evidence_binding": "ocr_offer_rule_region",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "evidence_bounds": [
+     37,
+     820,
+     965,
+     853
+    ],
+    "coordinate_space": "pixels",
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       37,
+       820,
+       965,
+       853
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "source_variants": [
+     {
+      "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益",
+      "scope": "display_price",
+      "scope_label": "当前展示价说明",
+      "applies_to_text": "适用范围以该区域原文为准",
+      "verification": "image_observed",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ],
+      "evidence_bounds": [
+       37,
+       820,
+       965,
+       853
+      ],
+      "coordinate_space": "pixels"
+     }
+    ]
+   },
+   {
+    "id": "e2111d063872f24e84aa",
+    "kind": "price_estimate",
+    "source_text": "以上优惠为系统根据可享活动/优惠的预估值,查看详惰>",
+    "scope": "display_price",
+    "scope_label": "本面板价格说明",
+    "applies_to_text": "以上优惠",
+    "verification": "image_observed",
+    "evidence_origin": "saved_image_ocr",
+    "evidence_binding": "ocr_offer_rule_region",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "evidence_bounds": [
+     29,
+     2064,
+     895,
+     2098
+    ],
+    "coordinate_space": "pixels",
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       29,
+       2064,
+       895,
+       2098
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "source_variants": [
+     {
+      "source_text": "以上优惠为系统根据可享活动/优惠的预估值,查看详惰>",
+      "scope": "display_price",
+      "scope_label": "本面板价格说明",
+      "applies_to_text": "以上优惠",
+      "verification": "image_observed",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ],
+      "evidence_bounds": [
+       29,
+       2064,
+       895,
+       2098
+      ],
+      "coordinate_space": "pixels"
+     }
+    ]
+   }
+  ],
+  "offer_capture": null,
+  "cart_promotions": {
+   "status": "none_visible",
+   "evidence_ref": "6d817301a34d45baafbd71c7786f1a62",
+   "items": [],
+   "discount_summary": [],
+   "discount_total_minor": null,
+   "basis": "cart_image",
+   "subtracted_from_baseline": false
+  },
+  "opportunities": [
+   {
+    "id": "016c0fbef3d37b6536ce",
+    "label": "领取国家补贴15%",
+    "status": "conditions_pending",
+    "amount_minor": null,
+    "savings_minor": null,
+    "condition": "领取国家补贴15%",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "missing": [
+     "适用本次规格和账户的条件",
+     "是否已包含在当前合计",
+     "方案实际价格"
+    ],
+    "execution": "not_available"
+   },
+   {
+    "id": "2fe7847d1b3213f97d8d",
+    "label": "领国家补贴省50.85",
+    "status": "conditions_pending",
+    "amount_minor": null,
+    "savings_minor": null,
+    "condition": "领国家补贴省50.85",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "missing": [
+     "适用本次规格和账户的条件",
+     "是否已包含在当前合计",
+     "方案实际价格"
+    ],
+    "execution": "not_available"
+   }
+  ],
+  "additional_opportunity_count": 0,
+  "benefits": [
+   {
+    "label": "淘金币",
+    "type": "COINS",
+    "kind": "COINS",
+    "amount_minor": null,
+    "threshold_minor": null,
+    "percent_off": null,
+    "scope": "ITEM",
+    "state": "UNKNOWN",
+    "stacking": "UNKNOWN",
+    "condition": "淘金币；淘金币可抵2.89元起",
+    "applied": "UNKNOWN",
+    "source_text": "淘金币；淘金币可抵2.89元起",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_bounds": [
+     22,
+     1041,
+     508,
+     1102
+    ],
+    "source_fragments": [
+     "淘金币",
+     "淘金币可抵2.89元起"
+    ],
+    "coordinate_space": "pixels",
+    "text": "淘金币；淘金币可抵2.89元起",
+    "available": null,
+    "evidence_binding": "model_region",
+    "application": "observed",
+    "checks": [],
+    "verification": "image_verified",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:06.839852+00:00",
+    "fact_id": "a0af3b93665b2824b00b",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "benefit_type": "coin_redemption",
+    "claim_status": "unknown",
+    "application_basis": "not_cash",
+    "eligibility": "unconfirmed",
+    "reward": {
+     "quantity": null,
+     "unit": "淘金币",
+     "quantity_basis": "unknown",
+     "status": "conditional",
+     "direction": "redemption",
+     "program": "淘金币",
+     "condition": "淘金币；淘金币可抵2.89元起",
+     "expiry_text": null,
+     "redemption_text": "淘金币可抵2.89元起",
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "source_variants": [
+     {
+      "text": "淘金币；淘金币可抵2.89元起",
+      "source_text": "淘金币；淘金币可抵2.89元起",
+      "condition": "淘金币；淘金币可抵2.89元起",
+      "verification": "image_verified",
+      "state": "UNKNOWN",
+      "application": "observed",
+      "application_basis": "not_cash",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:06.839852+00:00",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_bounds": [
+       22,
+       1041,
+       508,
+       1102
+      ],
+      "coordinate_space": "pixels",
+      "scope": "ITEM",
+      "stacking": "UNKNOWN",
+      "available": null,
+      "eligibility": "unconfirmed",
+      "claim_status": "unknown",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ]
+     }
+    ],
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       22,
+       1041,
+       508,
+       1102
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "display": {
+     "title": "淘金币",
+     "terms": []
+    }
+   },
+   {
+    "label": "积分奖励",
+    "kind": "POINTS",
+    "text": "天猫积分购买预计可得33积分",
+    "source_text": "天猫积分购买预计可得33积分",
+    "condition": "天猫积分购买预计可得33积分",
+    "amount_minor": null,
+    "threshold_minor": null,
+    "percent_off": null,
+    "state": "UNKNOWN",
+    "applied": "CONDITIONAL",
+    "application": "observed",
+    "benefit_type": "points",
+    "verification": "image_observed",
+    "evidence_origin": "saved_image_ocr",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "evidence_bounds": [
+     40,
+     1159,
+     544,
+     1194
+    ],
+    "coordinate_space": "pixels",
+    "evidence_binding": "ocr_reward_region",
+    "source_fragments": [
+     "天猫积分购买预计可得33积分"
+    ],
+    "observed_reward": {
+     "quantity": 33,
+     "unit": "积分"
+    },
+    "checks": [
+     "needs_independent_confirmation"
+    ],
+    "applied_in": "detail_display",
+    "observed_at": "2026-12-09T07:41:06.839852+00:00",
+    "fact_id": "e359305c9c84510982ba",
+    "platform": "TAOBAO_FAMILY",
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "claim_status": "unknown",
+    "application_basis": "not_cash",
+    "eligibility": "unconfirmed",
+    "reward": {
+     "quantity": 33,
+     "unit": "积分",
+     "quantity_basis": "estimated",
+     "status": "conditional",
+     "direction": "earned",
+     "program": "天猫积分",
+     "condition": "天猫积分购买预计可得33积分",
+     "expiry_text": null,
+     "redemption_text": null,
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "source_variants": [
+     {
+      "text": "天猫积分购买预计可得33积分",
+      "source_text": "天猫积分购买预计可得33积分",
+      "condition": "天猫积分购买预计可得33积分",
+      "verification": "image_observed",
+      "state": "UNKNOWN",
+      "application": "observed",
+      "application_basis": "not_cash",
+      "applied_in": "detail_display",
+      "observed_at": "2026-12-09T07:41:06.839852+00:00",
+      "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "evidence_bounds": [
+       40,
+       1159,
+       544,
+       1194
+      ],
+      "coordinate_space": "pixels",
+      "eligibility": "unconfirmed",
+      "claim_status": "unknown",
+      "evidence_refs": [
+       "bda41d85d89f47fba9aa12cefb0d5a3f"
+      ]
+     }
+    ],
+    "evidence_regions": [
+     {
+      "ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+      "bounds": [
+       40,
+       1159,
+       544,
+       1194
+      ],
+      "coordinate_space": "pixels"
+     }
+    ],
+    "display": {
+     "title": "积分奖励",
+     "terms": []
+    }
+   }
+  ],
+  "missing_information": [
+   {
+    "field": "offer_evidence",
+    "reason": "reward_observed_unconfirmed",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "source_text": "积分奖励数值待核",
+    "scope": "saved_offer_region",
+    "blocks_cart_quote": false,
+    "suggested_action": "reread_saved_region",
+    "severity": "supplemental",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   },
+   {
+    "field": "offer_evidence",
+    "reason": "reward_details_unconfirmed",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "source_text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益",
+    "scope": "saved_offer_region",
+    "blocks_cart_quote": false,
+    "suggested_action": "reread_saved_region",
+    "severity": "supplemental",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   },
+   {
+    "field": "offer_evidence",
+    "reason": "reward_details_unconfirmed",
+    "evidence_ref": "bda41d85d89f47fba9aa12cefb0d5a3f",
+    "source_text": "淘金币抵扣金额待核",
+    "scope": "saved_offer_region",
+    "blocks_cart_quote": false,
+    "suggested_action": "reread_saved_region",
+    "severity": "supplemental",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   }
+  ],
+  "trial_status": "not_started"
+ },
+ "interpretation": {
+  "version": 1,
+  "platform": "TAOBAO_FAMILY",
+  "baseline": {
+   "amount_minor": 67800,
+   "savings_minor": null,
+   "evidence_ref": "6d817301a34d45baafbd71c7786f1a62"
+  },
+  "identity": {
+   "status": "unknown",
+   "reason": "购物车选中商品为小米手环11 NFC版银色，与详情标注的小米手环11基础款银色未完全匹配，国补资格与适用规格待核实"
+  },
+  "sources": [
+   {
+    "id": "offer-14a0491e34a9a644",
+    "section": "rewards",
+    "text": "淘金币；淘金币可抵2.89元起",
+    "title": "淘金币",
+    "verification": "image_verified",
+    "application": "observed",
+    "applied_in": "detail_display",
+    "reward": {
+     "quantity": null,
+     "unit": "淘金币",
+     "quantity_basis": "unknown",
+     "status": "conditional",
+     "direction": "redemption",
+     "program": "淘金币",
+     "condition": "淘金币；淘金币可抵2.89元起",
+     "expiry_text": null,
+     "redemption_text": "淘金币可抵2.89元起",
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "originals": [
+     "淘金币；淘金币可抵2.89元起"
+    ],
+    "summary_observations": []
+   },
+   {
+    "id": "offer-630ce64ca6897d95",
+    "section": "opportunities",
+    "text": "领取国家补贴15%",
+    "title": "领取国家补贴15%",
+    "verification": "image_verified",
+    "application": "conditional",
+    "applied_in": "detail_display",
+    "reward": {},
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "originals": [
+     "领取国家补贴15%"
+    ],
+    "summary_observations": []
+   },
+   {
+    "id": "offer-811f2ad800340483",
+    "section": "opportunities",
+    "text": "领国家补贴省50.85",
+    "title": "领国家补贴省50.85",
+    "verification": "image_verified",
+    "application": "conditional",
+    "applied_in": "detail_display",
+    "reward": {},
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ],
+    "originals": [
+     "领国家补贴省50.85"
+    ],
+    "summary_observations": []
+   },
+   {
+    "id": "offer-335a30eb3578656d",
+    "section": "rewards",
+    "text": "天猫积分购买预计可得33积分",
+    "title": "积分奖励",
+    "verification": "image_observed",
+    "application": "observed",
+    "applied_in": "detail_display",
+    "reward": {
+     "quantity": 33,
+     "unit": "积分",
+     "quantity_basis": "estimated",
+     "status": "conditional",
+     "direction": "earned",
+     "program": "天猫积分",
+     "condition": "天猫积分购买预计可得33积分",
+     "expiry_text": null,
+     "redemption_text": null,
+     "cash_equivalent_minor": null,
+     "evidence_refs": [
+      "bda41d85d89f47fba9aa12cefb0d5a3f"
+     ]
+    },
+    "product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+    "shop": null,
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "originals": [
+     "天猫积分购买预计可得33积分"
+    ],
+    "summary_observations": []
+   },
+   {
+    "id": "rule-aef1e4d987081d90",
+    "section": "restrictions",
+    "text": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益",
+    "title": "使用限制",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "originals": [
+     "当前券后价己计入您的消费券、红包、购物券、淘金币等权益"
+    ]
+   },
+   {
+    "id": "rule-3b15b40632ddbd4c",
+    "section": "restrictions",
+    "text": "以上优惠为系统根据可享活动/优惠的预估值,查看详惰>",
+    "title": "使用限制",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ],
+    "originals": [
+     "以上优惠为系统根据可享活动/优惠的预估值,查看详惰>"
+    ]
+   }
+  ],
+  "price_components": [],
+  "rules": [],
+  "coverage": "complete",
+  "additional_savings_minor": null,
+  "membership": "",
+  "detail_product": "重磅新品】小米手环11智能手环运动健康防水睡眠心率长续航小米手环10升级款",
+  "cart_items": [
+   {
+    "title": "【重磅新品】小米手环11智能手环",
+    "shop": "天猫 小米官方旗舰店",
+    "spec": "小米手环11 NFC版、银色",
+    "quantity": 2,
+    "row_bounds": [
+     0,
+     403,
+     1080,
+     778
+    ],
+    "details_missing": null,
+    "row_evidence": {
+     "source": "image_and_ocr",
+     "ref": "6d817301a34d45baafbd71c7786f1a62",
+     "coordinate_space": "normalized_1000",
+     "geometry_source": "model_box_with_ocr",
+     "quantity_bounds": [
+      410,
+      434,
+      997,
+      471
+     ],
+     "quantity_crop_used": false
+    }
+   }
+  ],
+  "presentation_version": 2,
+  "state": "ready",
+  "rows": [
+   {
+    "source_ids": [
+     "offer-14a0491e34a9a644"
+    ],
+    "title": "淘金币可抵2.89元起",
+    "description": "结算时选择使用淘金币即可抵扣现金，抵扣金额与账号持有淘金币数量挂钩。",
+    "condition": "需账号持有足额淘金币才能使用；当前券后价已计入淘金币等权益",
+    "section": "rewards",
+    "source_conditions": [],
+    "conditions_incomplete": false,
+    "editorial_status": "accepted",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   },
+   {
+    "source_ids": [
+     "offer-335a30eb3578656d"
+    ],
+    "title": "下单预计得33天猫积分",
+    "description": "完成购买后积分自动发放到账户，可后续用于抵扣。",
+    "condition": "积分数量为系统预估；实际到账以结算页为准",
+    "section": "rewards",
+    "source_conditions": [
+     "天猫积分购买预计可得33积分"
+    ],
+    "conditions_incomplete": false,
+    "editorial_status": "accepted",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   },
+   {
+    "source_ids": [
+     "offer-630ce64ca6897d95"
+    ],
+    "section": "opportunities",
+    "title": "领取国家补贴15%",
+    "description": "",
+    "condition": "结算时确认是否可用，再决定是否领取或使用。",
+    "source_conditions": [],
+    "conditions_incomplete": false,
+    "editorial_status": "local",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ]
+   },
+   {
+    "source_ids": [
+     "offer-811f2ad800340483"
+    ],
+    "section": "opportunities",
+    "title": "领国家补贴省50.85",
+    "description": "",
+    "condition": "结算时确认是否可用，再决定是否领取或使用。",
+    "source_conditions": [],
+    "conditions_incomplete": false,
+    "editorial_status": "local",
+    "evidence_refs": [
+     "1349485a23ee44bd927e360b7b1b5cc5"
+    ]
+   },
+   {
+    "source_ids": [
+     "rule-aef1e4d987081d90"
+    ],
+    "section": "restrictions",
+    "title": "使用限制",
+    "description": "",
+    "condition": "当前券后价己计入您的消费券、红包、购物券、淘金币等权益",
+    "source_conditions": [],
+    "conditions_incomplete": false,
+    "editorial_status": "local",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   },
+   {
+    "source_ids": [
+     "rule-3b15b40632ddbd4c"
+    ],
+    "section": "restrictions",
+    "title": "使用限制",
+    "description": "",
+    "condition": "以上优惠为系统根据可享活动/优惠的预估值；查看详惰>",
+    "source_conditions": [],
+    "conditions_incomplete": false,
+    "editorial_status": "local",
+    "evidence_refs": [
+     "bda41d85d89f47fba9aa12cefb0d5a3f"
+    ]
+   }
+  ],
+  "editorial_status": "partial",
+  "rejected_rows": [
+   {
+    "row_index": 0,
+    "reason": "ungrounded or oversized output"
+   }
+  ],
+  "fallback_source_ids": [
+   "offer-630ce64ca6897d95",
+   "offer-811f2ad800340483",
+   "rule-aef1e4d987081d90",
+   "rule-3b15b40632ddbd4c"
+  ]
+ }
+}
