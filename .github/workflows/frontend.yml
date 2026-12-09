@@ -1,0 +1,43 @@
+name: Frontend checks
+
+on:
+  pull_request:
+    branches: [test]
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check shipped JavaScript syntax
+        run: npm run check:syntax
+      - name: Run frontend unit and controller tests
+        run: npm test
+      - name: Install pinned Chromium for browser checks
+        run: npx playwright install --with-deps chromium
+      - name: Check narrow screens, contrast, clipboard and IME in Chromium
+        run: npm run test:browser
+      - name: Keep synthetic browser results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: frontend-browser-checks
+          path: .test-results/browser/
+          if-no-files-found: ignore
+          retention-days: 7

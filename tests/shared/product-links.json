@@ -1,0 +1,303 @@
+[
+  {
+    "id": "jd-0",
+    "input": "https://item.jd.com/123.html",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "jd-1",
+    "input": "http://item.m.jd.com/product/123.html",
+    "expected": {
+      "url": "http://item.m.jd.com/product/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "jd-2",
+    "input": "https://item.m.jd.com/ware/view.action?wareId=123",
+    "expected": {
+      "url": "https://item.m.jd.com/ware/view.action?wareId=123",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "jd-3",
+    "input": "https://u.jd.com/Abc_123",
+    "expected": {
+      "url": "https://u.jd.com/Abc_123",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "jd-4",
+    "input": "https://3.cn/a-123",
+    "expected": {
+      "url": "https://3.cn/a-123",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "tb-0",
+    "input": "https://item.taobao.com/item.htm?id=123&skuId=456",
+    "expected": {
+      "url": "https://item.taobao.com/item.htm?id=123&skuId=456",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "tb-1",
+    "input": "https://detail.tmall.com/item.htm?id=123",
+    "expected": {
+      "url": "https://detail.tmall.com/item.htm?id=123",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "tb-2",
+    "input": "https://detail.m.tmall.com/item.htm?id=123",
+    "expected": {
+      "url": "https://detail.m.tmall.com/item.htm?id=123",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "tb-3",
+    "input": "https://h5.m.taobao.com/awp/core/detail.htm?id=123",
+    "expected": {
+      "url": "https://h5.m.taobao.com/awp/core/detail.htm?id=123",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "tb-4",
+    "input": "https://m.tb.cn/h.Ab123?tk=x",
+    "expected": {
+      "url": "https://m.tb.cn/h.Ab123?tk=x",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "tb-5",
+    "input": "https://e.tb.cn/h.Ab123",
+    "expected": {
+      "url": "https://e.tb.cn/h.Ab123",
+      "platform": "TAOBAO_FAMILY"
+    }
+  },
+  {
+    "id": "preserve-0",
+    "input": "https://ITEM.JD.COM/123.html?skuId=456#fragment",
+    "expected": {
+      "url": "https://ITEM.JD.COM/123.html?skuId=456",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "preserve-1",
+    "input": "https://item.jd.com/123.html?kw=中文&skuId=456#fragment",
+    "expected": {
+      "url": "https://item.jd.com/123.html?kw=中文&skuId=456",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "preserve-2",
+    "input": "https://item.jd.com/123.html?a=%e4%b8%ad&b=a+b&b=%20#fragment",
+    "expected": {
+      "url": "https://item.jd.com/123.html?a=%e4%b8%ad&b=a+b&b=%20",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "preserve-3",
+    "input": "https://item.jd.com/123.html?note=%23fragment&x=1#fragment",
+    "expected": {
+      "url": "https://item.jd.com/123.html?note=%23fragment&x=1",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "preserve-4",
+    "input": "https://item.jd.com/123.html?x=~!$&y=%2f#fragment",
+    "expected": {
+      "url": "https://item.jd.com/123.html?x=~!$&y=%2f",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-0",
+    "input": "购买（https://item.jd.com/123.html，查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-1",
+    "input": "购买（https://item.jd.com/123.html。查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-2",
+    "input": "购买（https://item.jd.com/123.html；查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-3",
+    "input": "购买（https://item.jd.com/123.html）查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-4",
+    "input": "购买（https://item.jd.com/123.html】查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "share-5",
+    "input": "购买（https://item.jd.com/123.html\n查看",
+    "expected": {
+      "url": "https://item.jd.com/123.html",
+      "platform": "JD"
+    }
+  },
+  {
+    "id": "reject-0",
+    "input": "https://www.jd.com/",
+    "expected": null
+  },
+  {
+    "id": "reject-1",
+    "input": "https://search.jd.com/Search?keyword=手机",
+    "expected": null
+  },
+  {
+    "id": "reject-2",
+    "input": "https://item.jd.com.evil.test/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-3",
+    "input": "https://evil.test@item.jd.com/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-4",
+    "input": "https://item.jd.com:443/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-5",
+    "input": "https://%69tem.jd.com/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-6",
+    "input": "https://item.jd.com/ignore/../123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-7",
+    "input": "https://item.taobao.com/item.htm?id=123&id=456",
+    "expected": null
+  },
+  {
+    "id": "reject-8",
+    "input": "https://item.taobao.com/item.htm?id=123&id=123",
+    "expected": null
+  },
+  {
+    "id": "reject-9",
+    "input": "https://item.taobao.com/item.htm?id=%31%32%33",
+    "expected": null
+  },
+  {
+    "id": "reject-10",
+    "input": "https://item.taobao.com/item.htm?%69d=123",
+    "expected": null
+  },
+  {
+    "id": "reject-11",
+    "input": "https://item.jd.com/0.html",
+    "expected": null
+  },
+  {
+    "id": "reject-12",
+    "input": "https://item.jd.com/0123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-13",
+    "input": "javascript:https://item.jd.com/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-14",
+    "input": "next=https://item.jd.com/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-15",
+    "input": "https://evil.test/?next=https://item.jd.com/123.html",
+    "expected": null
+  },
+  {
+    "id": "reject-16",
+    "input": "https://item.jd.com/123.html?x=%0a",
+    "expected": null
+  },
+  {
+    "id": "reject-17",
+    "input": "https://item.jd.com/123.html?x=%5c",
+    "expected": null
+  },
+  {
+    "id": "reject-18",
+    "input": "https://item.jd.com/123.html?x=‮",
+    "expected": null
+  },
+  {
+    "id": "reject-19",
+    "input": "https://item.jd.com/123.html?x=\u0000",
+    "expected": null
+  },
+  {
+    "id": "reject-20",
+    "input": "https://item.jd.com/1111111111111111111111111.html",
+    "expected": null
+  },
+  {
+    "id": "reject-21",
+    "input": "https://u.jd.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expected": null
+  },
+  {
+    "id": "reject-22",
+    "input": "https://item.jd.com/123.html?x=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "expected": null
+  },
+  {
+    "id": "reject-23",
+    "input": "普通文字",
+    "expected": null
+  },
+  {
+    "id": "reject-24",
+    "input": "",
+    "expected": null
+  }
+]
