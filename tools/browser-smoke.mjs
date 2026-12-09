@@ -129,30 +129,43 @@ try{
     assert.equal(await page.locator('.platform-summary-price').count(),2);
     assert.match(await page.locator('.platform-tabs').innerText(),/6,998/);assert.match(await page.locator('.platform-tabs').innerText(),/7,149/);
   });
-  const contrastResults=[];
+  const contrastResults=[],contrastWarnings=[];
   for(const width of [320,360,390,430]){
     await resize(width);
     for(const platform of ['JD','TAOBAO_FAMILY']){
       const selector=`.platform-tabs button[data-platform=${platform}]`;
       await page.locator(selector).click();await settle();
-      await check(`${width}px ${platform}: selected card is readable and fits`,async()=>{
+      await check(`${width}px ${platform}: selected card fits and selects the matching panel`,async()=>{
         await noOverflow();
         const measured=await page.locator(selector).evaluate(button=>{
           const linear=x=>{x/=255;return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4;};
           const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
           const luminance=value=>rgb(value).map(linear).reduce((sum,n,i)=>sum+n*[0.2126,0.7152,0.0722][i],0);
-          const style=getComputedStyle(button),background=luminance(style.backgroundColor),rect=button.getBoundingClientRect();
+          const style=getComputedStyle(button),rect=button.getBoundingClientRect();
+          // Keep observing the user-approved gradient without changing its UI.
+          // Stop-color contrast is conservative: it is not a per-glyph pixel measurement.
+          const stops=style.backgroundImage.match(/rgba?\([\d.,\s]+\)/g),backgrounds=stops?.length?stops:[style.backgroundColor];
           return {selected:button.getAttribute('aria-selected'),background:style.backgroundColor,image:style.backgroundImage,border:parseFloat(style.borderTopWidth),
+            contrastMeasurement:stops?.length?'gradient-stop-colors; not per-glyph pixels':'solid-background-color',
+            matchingPanel:document.getElementById(button.getAttribute('aria-controls'))?.getAttribute('aria-hidden')==='false',
             texts:[...button.querySelectorAll('.platform-summary-name,.platform-summary-price,.platform-summary-status')].map(node=>{
               const foreground=luminance(getComputedStyle(node).color),r=node.getBoundingClientRect();
-              return {class:node.className,text:node.textContent,ratio:(Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05),
+              const stopContrasts=backgrounds.map(color=>{const background=luminance(color);return {background:color,ratio:(Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05)};});
+              return {class:node.className,text:node.textContent,color:getComputedStyle(node).color,ratio:Math.min(...stopContrasts.map(stop=>stop.ratio)),stopContrasts,
                 fits:r.left>=rect.left-1&&r.right<=rect.right+1&&node.scrollWidth<=node.clientWidth+1};
             })};
         });
-        assert.equal(measured.selected,'true');assert.equal(measured.image,'none','selected card needs a predictable light surface');
-        assert.equal(measured.border,2);assert.equal(measured.texts.length,3);
-        for(const text of measured.texts){assert.ok(text.ratio>=4.5,`${text.class}: contrast ${text.ratio.toFixed(2)}`);assert.equal(text.fits,true,`${text.class} must not clip`);}
+        assert.equal(measured.selected,'true');assert.equal(measured.matchingPanel,true);assert.equal(measured.texts.length,3);
+        for(const text of measured.texts)assert.equal(text.fits,true,`${text.class} must not clip`);
         contrastResults.push({width,platform,...measured});
+        const lowContrast=measured.texts.filter(text=>text.ratio<4.5);
+        if(lowContrast.length){
+          const warning={width,platform,status:'unresolved',blocking:false,referenceUi:'12ce16c',minimumRatio:Math.min(...lowContrast.map(text=>text.ratio)),
+            reason:'User requested preserving the approved UI. Its existing low contrast is recorded, not fixed or passed.',
+            measurement:measured.contrastMeasurement,texts:lowContrast.map(text=>text.class)};
+          contrastWarnings.push(warning);
+          console.warn(`::warning title=Retained UI contrast::${width}px ${platform}: minimum contrast against gradient stop colors ${warning.minimumRatio.toFixed(2)}:1; known issue remains unresolved, excluded from this UI-preserving change. This is not a contrast pass.`);
+        }
       });
       await check(`${width}px ${platform}: unselected stays white with dark text`,async()=>assert.equal(await page.evaluate(()=>{
         const s=getComputedStyle(document.querySelector('.platform-tabs [aria-selected=false]'));
@@ -177,9 +190,10 @@ try{
   await check('UI checks invoke no shopping or backend mutations',async()=>assert.deepEqual(writes,[]));
   await check('UI checks make no external requests',async()=>assert.deepEqual(externalRequests,[]));
   await check('no uncaught browser exception',async()=>assert.deepEqual(pageErrors,[]));
-  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:checks.length,checks,contrastResults,
-    scope:'Synthetic frontend only; no model, live platform, OS clipboard permission or Android runtime.'},null,2));
-  console.log(`Browser smoke passed: ${checks.length} checks`);
+  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:checks.length,checks,contrastResults,contrastWarnings,
+    contrastStatus:contrastWarnings.length?'known_warnings_unresolved':'no_stop_color_warning',
+    scope:'Synthetic frontend layout/function checks only; retained UI contrast warnings do not block. No model, live platform, OS clipboard permission or Android runtime.'},null,2));
+  console.log(`Browser layout/function checks passed: ${checks.length}; unresolved contrast warnings: ${contrastWarnings.length}`);
 }catch(error){
   if(page)await shot('failure').catch(()=>{});
   await writeFile(path.join(out,'failure.json'),JSON.stringify({passed:checks.length,checks,error:String(error),writes,pageErrors,externalRequests},null,2));
