@@ -39,13 +39,14 @@ internal fun interface ExportDestination {
 }
 
 /** HTTP and bounded streaming stay in this process. No DownloadManager, disk cache or redirect. */
-internal class LocalExportTransfer(private val sizeLimit: Long = MAX_BYTES) {
+internal class LocalExportTransfer(base: OkHttpClient? = null, private val sizeLimit: Long = MAX_BYTES) {
+    /** [base] carries the server's pinned TLS trust; without it only plain loopback works. */
+    private val client=(base?.newBuilder() ?: OkHttpClient.Builder()).proxy(Proxy.NO_PROXY)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .connectTimeout(5,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS)
+        .callTimeout(90,TimeUnit.SECONDS).build()
     companion object {
         const val MAX_BYTES = 128L * 1024 * 1024
-        private val client=OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-            .connectTimeout(5,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS)
-            .callTimeout(90,TimeUnit.SECONDS).build()
         fun copyBounded(input: InputStream, output: OutputStream, expected: Long,
                         check: () -> Unit, limit: Long = MAX_BYTES): Long {
             if (expected > limit) throw IOException("Export exceeds size limit")

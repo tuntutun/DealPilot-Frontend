@@ -20,7 +20,9 @@ import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.window.OnBackInvokedDispatcher
+import android.net.http.SslError
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -108,6 +110,12 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                     workbenchReady = false
                     if (isWorkbenchUrl(url)) pageFailed = false
+                }
+                // The server's certificate is self-signed until it has a filed domain.
+                // Proceed only for our server's origin and its built-in public-key pin.
+                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                    if (isWorkbenchUrl(error.url) && ServerClient.trusts(error.certificate.x509Certificate)) handler.proceed()
+                    else { handler.cancel(); if (isWorkbenchUrl(error.url)) showStartupFailure() }
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) showStartupFailure()
@@ -288,6 +296,7 @@ class MainActivity : Activity() {
         if (!::web.isInitialized || !isWorkbenchUrl(web.url)) return
         val accessibility = AccessibilitySetup.inspect(this)
         val payload = JSONObject()
+            // The model is configured on the server; the phone only needs its server connection.
             .put("modelConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("searchConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("accessibilityConnected", accessibility.optBoolean("connected"))
@@ -304,57 +313,42 @@ class MainActivity : Activity() {
     private fun settings() {
         val config = controller.vault.load()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 10, 36, 10) }
-        fun heading(label: String) { content.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 20, 0, 12) }) }
         fun field(label: String, value: String, secret: Boolean = false): EditText {
             content.addView(TextView(this).apply { text = label; textSize = 13f })
             val edit = EditText(this).apply { setText(value); isSingleLine = true
                 inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
             content.addView(edit); return edit
         }
-        heading("豆包 · 联网检索、页面理解和结果整理")
-        val endpoint = field("豆包 API 地址", config.endpoint)
-        val model = field("豆包模型", config.model)
-        val key = field("豆包 API Key", "", true).apply { hint = if (config.apiKey.isBlank()) "请输入豆包 API Key" else "留空保留已保存的 Key" }
-        fun businessConfig() = ModelConfig(endpoint.text.toString().trim(), model.text.toString().trim(), key.text.toString().ifBlank { config.apiKey })
-        val searchCheck = Button(this).apply { text = "检测豆包联网搜索" }
-        content.addView(searchCheck)
+        val address = field("服务地址", config.base())
+        val token = field("设备 token", "", true).apply { hint = if (config.token.isBlank()) "请输入管理员发给这台手机的 token" else "留空保留已保存的 token" }
+        fun next() = ServerConfig(address.text.toString().trim(), token.text.toString().trim().ifBlank { config.token })
         content.addView(TextView(this).apply {
-            text = "联网搜索和看图共用这一份豆包配置，Key 加密保存在本机。请在火山方舟开通联网内容插件。检测通过后点击保存，任务才会使用本次配置。"
+            text = "购物助手在 DealPilot 服务端运行，豆包 Key 只保存在服务端。手机只保存服务地址和这台设备的 token（加密保存在本机）。检测通过后点击保存。"
             textSize = 12f; setPadding(0, 12, 0, 0)
         })
-        val dialog = AlertDialog.Builder(this).setTitle("模型与联网搜索")
+        val dialog = AlertDialog.Builder(this).setTitle("服务端连接")
             .setView(ScrollView(this).apply { addView(content) }).setNegativeButton("取消", null)
-            .setNeutralButton("检测豆包看图", null).setPositiveButton("保存", null).create()
+            .setNeutralButton("检测连接", null).setPositiveButton("保存", null).create()
         fun showCheck(title: String, message: String) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("关闭", null).show() }
         dialog.setOnShowListener {
-            searchCheck.setOnClickListener {
-                val next = businessConfig()
-                searchCheck.isEnabled = false
-                scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { controller.bridge.checkSearch(next) } }
-                        .onSuccess { showCheck("豆包联网检查通过", it) }
-                        .onFailure { showCheck("豆包联网检查未通过", it.message?.take(300) ?: "请求未成功") }
-                    searchCheck.isEnabled = true
-                }
-            }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val next = businessConfig()
+                val candidate = next()
                 val button = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
                 button.isEnabled = false
                 scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { controller.bridge.checkModel(next) } }
-                        .onSuccess { showCheck("豆包看图检查通过", it + "检测不会保存配置，请点击保存。") }
-                        .onFailure { showCheck("豆包检查未通过", it.message?.take(300) ?: "请求未成功") }
+                    runCatching { withContext(Dispatchers.IO) { controller.checkServer(candidate) } }
+                        .onSuccess { showCheck("服务端检查通过", it + "\n检测不会保存配置，请点击保存。") }
+                        .onFailure { showCheck("服务端检查未通过", it.message?.take(300) ?: "请求未成功") }
                     button.isEnabled = true
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val next = businessConfig()
+                val candidate = next()
                 scope.launch { runCatching {
-                    withContext(Dispatchers.IO) { controller.reconfigure(next) }
+                    withContext(Dispatchers.IO) { controller.reconfigure(candidate) }
                 }.onSuccess {
                     dialog.dismiss(); loadedUrl = null; loadWorkbench()
-                    toast("豆包配置已保存，用于联网搜索与页面理解")
+                    toast("服务端配置已保存")
                 }
                     .onFailure { toast(it.message?.take(200) ?: "配置保存失败") } }
             }
@@ -367,7 +361,7 @@ class MainActivity : Activity() {
             .onSuccess { result ->
                 val details = JSONObject(result)
                 val deployment = details.getJSONObject("deployment")
-                val message = "手机本地内核检查通过\nPython：${details.optString("python").substringBefore(' ')}\n后端：${deployment.optString("backend_commit").take(7)}\n算法：${deployment.optString("algorithm_commit").take(7)}\n前端：${deployment.optString("frontend_commit").take(7)}\n\n此项检查未调用豆包、未操作手机，也不代表完整购物流程已验收。"
+                val message = "服务端内核检查通过\n手机连接：${if (details.optBoolean("phone_link_connected")) "已连接" else "未连接"}\n服务端：${deployment.optString("backend_commit").take(7)}\n算法：${deployment.optString("algorithm_commit").take(7)}\n前端：${deployment.optString("frontend_commit").take(7)}\n应用：${deployment.optString("app_version")}\n\n此项检查未调用豆包、未操作手机，也不代表完整购物流程已验收。"
                 AlertDialog.Builder(this@MainActivity).setTitle("运行检查").setMessage(message).setPositiveButton("关闭", null).show()
             }.onFailure { toast("运行检查失败：${it.message?.take(180)}") }
     } }
@@ -458,7 +452,7 @@ class MainActivity : Activity() {
         val request=LocalExportRequest.parse(url,controller.url)
             ?: return toast("这个链接不能作为记录导出")
         if(exportJob?.isActive==true)return toast("正在导出，请等待完成或取消")
-        val transfer=LocalExportTransfer();exportTransfer=transfer
+        val transfer=LocalExportTransfer(controller.server.http);exportTransfer=transfer
         val token=controller.token
         val progress=AlertDialog.Builder(this).setTitle("正在导出记录")
             .setMessage("完成后保存到下载目录的 DealPilot 文件夹。")
@@ -502,10 +496,13 @@ internal object NativeActionPolicy {
     private val actions = setOf("settings", "accessibility", "runtime", "progress")
     fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
     private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
+    /** Whether [value] is on the workbench origin: the DealPilot server (https) or a loopback test server. */
     fun isLocalUrl(value: String?, origin: String?): Boolean {
         val target = parse(value) ?: return false
         val local = parse(origin) ?: return false
-        return local.scheme == "http" && local.host == "127.0.0.1" && local.port > 0
+        val trusted = (local.scheme == "https" && !local.host.isNullOrBlank()) ||
+            (local.scheme == "http" && local.host == "127.0.0.1")
+        return trusted && local.port > 0
             && local.rawUserInfo == null && target.rawUserInfo == null
             && target.scheme == local.scheme && target.host == local.host && target.port == local.port
     }
