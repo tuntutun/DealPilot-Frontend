@@ -64,6 +64,14 @@ try {
  await get('claim').click();await get('stop').click();await get('orb').click();
  await page.waitForFunction(()=>document.querySelector('.qs-switch').getAttribute('aria-checked')==='false');
  assert.deepEqual(writes.map(x=>x.action),['select','rerun','claim','stop','orb']);
+ data.automation=true;data.overlayAllowed=false;data.latest={...data.history[0],skipped:{pd:'未核实同款'}};
+ await page.goto('http://127.0.0.1/');
+ await get('visit:tb').waitFor();
+ assert.equal(await page.locator('[href="dealpilot://overlay"]').innerText().then(s=>s.includes('去开启')),true);
+ assert.equal(await page.locator('.qs-latest strong b').count(),0);
+ assert.ok((await page.locator('.qs-latest').innerText()).includes('未核实同款'));
+ await get('visit:jd').click();await page.waitForFunction(()=>document.querySelector('.qs-black:not(:disabled)'));
+ assert.deepEqual(writes.at(-1),{action:'visit',site:'jd'});
  online=false;
  await page.goto('http://127.0.0.1/');await get('reload').waitFor();
  assert.equal(await page.locator('.qs-number strong').textContent(),'—');
