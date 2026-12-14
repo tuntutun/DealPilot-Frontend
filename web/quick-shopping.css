@@ -67,3 +67,11 @@ dialog.qs-dialog::backdrop { background:#111a1766 }
 @media(max-width:550px){ dialog.qs-dialog { margin:auto 0 0; width:100%; border-radius:23px 23px 0 0; padding-inline:18px } }
 @media(max-width:350px){ .qs-ticket { padding:16px } .qs-root .qs-button.qs-main { font-size:14px } }
 @media(prefers-reduced-motion:reduce){ :is(.qs-root,.qs-dialog) button.qs-button,.qs-switch:after { transition:none } }
+
+.qs-overlay{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#465950;font-size:13px;text-decoration:none;min-height:42px}
+.qs-overlay b{font-weight:550;color:#146040}
+.qs-latest{margin-top:16px;padding:14px;background:#f3f8f5;border-radius:15px;overflow-wrap:anywhere}
+.qs-latest .qs-price{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qs-latest .qs-price b{margin-left:auto}
+.qs-latest .qs-price small{font-weight:600}
+.qs-latest .qs-link{font-size:13px;min-height:36px}

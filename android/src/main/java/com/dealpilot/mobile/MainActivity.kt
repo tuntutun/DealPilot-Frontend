@@ -140,6 +140,12 @@ class MainActivity : Activity() {
                         when (NativeActionPolicy.action(uri.toString(), view.url, controller.url, request.isForMainFrame, request.hasGesture())) {
                             "settings" -> settings()
                             "accessibility" -> AccessibilitySetup.show(this@MainActivity)
+                            "overlay" -> {
+                                val action = android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+                                runCatching { startActivity(Intent(action, Uri.parse("package:$packageName"))) }
+                                    .recoverCatching { startActivity(Intent(action)) }
+                                    .onFailure { toast("请在系统设置中找到 DealPilot，允许显示在其他应用上层") }
+                            }
                             "runtime" -> checkRuntime()
                             "progress" -> showProgress()
                         }
@@ -378,6 +384,9 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         refreshState()
+        if (::web.isInitialized && isWorkbenchUrl(web.url)) {
+            web.evaluateJavascript("window.dispatchEvent(new Event('dealpilot:quick-resume'))", null)
+        }
         val returningTask = PhoneAccessibilityService.instance?.consumeShopReturn()
         if (returningTask != null && controller.url != null) {
             // Revoke phone input immediately, then persist through the Service so
@@ -493,7 +502,7 @@ class MainActivity : Activity() {
 
 /** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */
 internal object NativeActionPolicy {
-    private val actions = setOf("settings", "accessibility", "runtime", "progress")
+    private val actions = setOf("settings", "accessibility", "overlay", "runtime", "progress")
     fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
     private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
     /** Whether [value] is on the workbench origin: the DealPilot server (https) or a loopback test server. */

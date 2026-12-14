@@ -29,6 +29,20 @@
   let data=null, busy=false, error='', attention='', page='', timer, record='', selection=new Set();
   const dialog=document.createElement('dialog');
   dialog.className='qs-dialog';dialog.setAttribute('aria-labelledby','quick-title');document.body.append(dialog);
+  function quoteRows(row,open=false){
+    const quotes=ranking(row.prices), lowest=quotes[0]?.minor;
+    return quotes.map(q=>{
+      const key=shops.find(site=>names[site]===q.site);
+      const rank=quotes.length<2?'':q.minor===lowest?'最低':'+'+money(q.minor-lowest);
+      return `<div class="qs-price"><span>${text(q.site)}</span><b>${money(q.minor)}</b>${rank?`<small>${rank}</small>`:''}${open&&key?button('visit:'+key,'去查看','qs-link'):''}</div>${q.promotion?`<div class="qs-note">${text(q.promotion)}</div>`:''}`;
+    }).join('');
+  }
+  function latest(row){
+    if(!row)return '';
+    return `<article class="qs-record qs-latest"><strong>${text(row.target)}</strong>${quoteRows(row,true)}
+      ${shops.filter(s=>row.skipped?.[s]).map(s=>`<div class="qs-note">${names[s]} · ${text(row.skipped[s])}</div>`).join('')}
+      ${button('repeat:'+text(row.id),'重新比价','qs-link')}</article>`;
+  }
   function home() {
     const available=data?.available||[], pending=data?ready(data):[], installed=data?.installed||[];
     const selected=available.filter(k=>data.selected.includes(k));
@@ -48,10 +62,12 @@
     </div>
     <section class="qs-compare">
       <div class="qs-heading"><h2>商品比价</h2>${button('history',icon('history')+'比价历史','qs-link',disabled||(!data?'disabled':''))}</div>
-      <div class="qs-note">选好规格，点悬浮球核对购物车结算价。</div>
+      <div class="qs-note">${data?.automation?'选好规格后点悬浮球，自动找同款、领券、加购并核价。':'选好规格，点悬浮球核对购物车结算价。'}</div>
       ${button(data?.comparing?'stop':'shops',icon('compare')+(data?.comparing?'结束当前比价':'一键商品比价'),'qs-black',disabled||(!data||data.running||!installed.some(k=>shops.includes(k))?'disabled':''))}
+      ${!active&&data?.automation?latest(data.latest):''}
       <div class="qs-switchrow">${icon('orb')}<span>购物悬浮球</span>${button('orb','', 'qs-switch',`aria-label="购物悬浮球" role="switch" aria-checked="${!!data?.enabled}" ${disabled||(!data?'disabled':'')}`)}</div>
     </section>
+    ${data?.automation&&location.pathname!=='/workbench.html'?`<a class="qs-overlay" href="dealpilot://overlay" data-native="overlay"><span>显示在其他应用上层</span><b>${data.overlayAllowed?'已允许':'去开启'} ›</b></a>`:''}
     ${note?`<div class="qs-info" role="status">${text(note)}${!data&&error&&location.pathname!=='/workbench.html'?'<a href="dealpilot://accessibility" data-native="accessibility">屏幕辅助</a>':''}</div>`:''}`;
   }
   function groupIds(cmd) {
@@ -80,9 +96,8 @@
   }
   function history() {
     return data.history.length?data.history.map(row=>{
-      const quotes=ranking(row.prices),lowest=quotes[0]?.minor;
       return `<article class="qs-record"><strong>${text(row.target)}</strong><time>${new Date(Number(row.id)).toLocaleString('zh-CN')}</time>
-        ${quotes.map(q=>`<div class="qs-price"><span>${text(q.site)}</span><b>${money(q.minor)}</b>${quotes.length>1?`<small>${q.minor===lowest?'最低':'+'+money(q.minor-lowest)}</small>`:''}</div>${q.promotion?`<div class="qs-note">${text(q.promotion)}</div>`:''}`).join('')}
+        ${quoteRows(row)}
         ${button('repeat:'+text(row.id),'按原规格重新比价','qs-link',data.running||data.comparing?'disabled':'')}</article>`;
     }).join(''):'<div class="qs-note">还没有核实过的购物车价格。完成一次核价后，就能在这里按原规格重新比价。</div>';
   }
@@ -91,7 +106,7 @@
     if(!page||!data)return;
     const scroll=dialog.scrollTop, focus=document.activeElement?.dataset?.quick;
     const title={scope:'领取范围',history:'比价历史',shops:'从哪个平台开始？'}[page];
-    const copy=page==='scope'?range():page==='history'?history():`<div class="qs-note">${record?'沿用上次识别的商品和规格，重新核对购物车价格。':'先在商品详情选好规格，点悬浮球识别。去购物车只勾选这一款，再点核价。'}识别时会把当前画面发送到已配置的模型。</div>
+    const copy=page==='scope'?range():page==='history'?history():`<div class="qs-note">${data.automation?(record?'沿用上次规格，从选定平台重新搜索。':'打开商品页选好规格，在悬浮窗点「开始自动比价」。')+'DP 会查找同款、领免费券、选规格、加购和勾选购物车，不会下单付款。':record?'沿用上次识别的商品和规格，重新核对购物车价格。':'先在商品详情选好规格，点悬浮球识别。去购物车只勾选这一款，再点核价。'}识别时会把当前画面发送到已配置的模型。</div>
       ${shops.filter(k=>data.installed.includes(k)).map(k=>button('shop:'+k,badge(k)+names[k]+icon('next'),'qs-shop',busy?'disabled':'')).join('')||'请先安装京东、淘宝或拼多多。'}`;
     dialog.innerHTML=`<header><h2 id="quick-title">${title}</h2>${button('close',icon('close'),'qs-close','aria-label="关闭"')}</header>
       ${error?`<div role="alert" class="qs-info">${text(error)}</div>`:''}${copy}`;
@@ -126,7 +141,7 @@
       draw();
       if(!document.hidden){
         const tomorrow=new Date();tomorrow.setHours(24,0,1,0);
-        timer=setTimeout(()=>refresh(),data?.running?2000:tomorrow-Date.now());
+        timer=setTimeout(()=>refresh(),(data?.running||data?.comparing)?2000:tomorrow-Date.now());
       }
     }
   }
@@ -137,6 +152,7 @@
     if(cmd==='reload')return refresh();
     if(!data)return;
     if(cmd==='scope'){selection=new Set(data.selected);return show('scope')}
+    if(cmd.startsWith('visit:'))return refresh({action:'visit',site:cmd.split(':')[1]});
     if(cmd==='history')return show('history');
     if(cmd==='shops'||cmd.startsWith('repeat:')){record=cmd.split(':')[1]||'';return show('shops')}
     if(cmd.startsWith('shop:'))return refresh({action:record?'rerun':'compare',site:cmd.split(':')[1],id:record});
@@ -149,6 +165,7 @@
   });
   window.addEventListener('dealpilot:back',e=>{if(dialog.open){close();e.preventDefault()}});
   dialog.addEventListener('close',()=>{page='';record=''});
+  window.addEventListener('dealpilot:quick-resume',()=>{if(!dialog.open)refresh()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!dialog.open)refresh()});
   window.QuickShopping={markup:()=>`<div class="qs-root" data-ui-key="quick-shopping" data-quick-root>${home()}</div>`};
   refresh();
