@@ -81,7 +81,7 @@ try{
     await render({compareEnabled:true,overlayGranted:false});
     assert.match(await setting.innerText(),/允许上层显示/);
     await render({compareEnabled:true,overlayGranted:true,accessibilityConnected:true});
-    assert.match(await setting.innerText(),/只读购物车/);
+    assert.match(await setting.innerText(),/每单单独授权/);
     await page.evaluate(()=>{__qa.state.view='home';__qa.state.native=null;__qa.render(true);});
     assert.equal(await page.getByText('一键领优惠').count(),0);
   });
@@ -97,6 +97,13 @@ try{
     assert.equal(await page.locator('.compare-command').count(),2);
     assert.equal(await page.getByText('查优惠').count(),0);
     await noOverflow();
+    const steps=await page.locator('.compare-start ol').innerText();
+    assert.match(steps,/自动去另一家搜同款/);
+    assert.match(steps,/本次加购、勾选目标商品/);
+    assert.doesNotMatch(steps,/各放好|DP 不加购/);
+    await mode({compareState:'running'});
+    assert.match(await page.locator('.compare-status').innerText(),/悬浮球或进度条/);
+    await mode({compareState:'ready'});
     await page.locator('[data-action="open-legacy"]').click();
     assert.equal(await page.locator('#new-task').count(),1);
     await page.locator('[data-action="compare-home"]').click();
