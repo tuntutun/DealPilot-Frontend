@@ -68,6 +68,23 @@ try{
   page=await context.newPage();page.on('pageerror',error=>pageErrors.push(error.message));
   await page.goto(origin);await page.waitForFunction(()=>!!window.__qa);
   await page.evaluate(()=>{clearInterval(__qa.state.timer);__qa.state.stream?.close();clearTimeout(__qa.state.streamRetry);});
+  await check('compare is available only on supported phones, with a native consent prompt',async()=>{
+    const setting=page.locator('a[href="dealpilot://compare"]');
+    const render=payload=>page.evaluate(detail=>{
+      __qa.state.view='me';
+      window.dispatchEvent(new CustomEvent('dealpilot:native-state',{detail}));
+    },payload);
+    await render({accessibilityConnected:true});
+    assert.equal(await setting.count(),0);
+    await render({compareEnabled:false});
+    assert.match(await setting.innerText(),/已关闭/);
+    await render({compareEnabled:true,overlayGranted:false});
+    assert.match(await setting.innerText(),/允许上层显示/);
+    await render({compareEnabled:true,overlayGranted:true,accessibilityConnected:true});
+    assert.match(await setting.innerText(),/只读购物车/);
+    await page.evaluate(()=>{__qa.state.view='home';__qa.state.native=null;__qa.render(true);});
+    assert.equal(await page.getByText('一键领优惠').count(),0);
+  });
   await check('home preserves the three shopping steps',async()=>assert.equal(await page.locator('.flow-item').count(),3));
   await check('home has no horizontal overflow',noOverflow);
   await check('DP App logo loads as an image',async()=>{

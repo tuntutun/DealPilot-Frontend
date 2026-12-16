@@ -140,12 +140,7 @@ class MainActivity : Activity() {
                         when (NativeActionPolicy.action(uri.toString(), view.url, controller.url, request.isForMainFrame, request.hasGesture())) {
                             "settings" -> settings()
                             "accessibility" -> AccessibilitySetup.show(this@MainActivity)
-                            "overlay" -> {
-                                val action = android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                                runCatching { startActivity(Intent(action, Uri.parse("package:$packageName"))) }
-                                    .recoverCatching { startActivity(Intent(action)) }
-                                    .onFailure { toast("请在系统设置中找到 DealPilot，允许显示在其他应用上层") }
-                            }
+                            "compare" -> compareSettings()
                             "runtime" -> checkRuntime()
                             "progress" -> showProgress()
                         }
@@ -298,6 +293,44 @@ class MainActivity : Activity() {
             toast(failure.message?.take(160) ?: "购物助手启动失败")
         }
     } }
+    private val comparePrefs by lazy { getSharedPreferences("dp_compare_read", MODE_PRIVATE) }
+    private var awaitingCompareGrant = false
+
+    private fun enableCompare() {
+        if (PhoneAccessibilityService.instance == null) {
+            toast("请先开启屏幕辅助，再开启悬浮比价")
+            AccessibilitySetup.show(this)
+            return
+        }
+        comparePrefs.edit().putBoolean("enabled", true).remove("notice").apply()
+        startForegroundService(Intent(this, MobileService::class.java).setAction("compare_settings"))
+        refreshState()
+    }
+
+    private fun compareSettings() {
+        val enabled = comparePrefs.getBoolean("enabled", false)
+        AlertDialog.Builder(this).setTitle("悬浮比价")
+            .setMessage("开启后，拖动 dp 球可贴边停放。请先在两边购物车单独勾选要比的商品，再到淘宝、天猫或京东商品页点球。\n\n点一键比价后，DP 会把商品局部图和选项交给模型，自动跨平台搜索。购物车合计在手机上核对。不会加购、改勾选、领券或下单。关闭会结束进行中的比价。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton(if (enabled) "关闭悬浮比价" else "开启悬浮比价") { _, _ ->
+                if (enabled) {
+                    comparePrefs.edit().putBoolean("enabled", false).remove("notice").apply()
+                    refreshState()
+                } else if (android.provider.Settings.canDrawOverlays(this)) {
+                    enableCompare()
+                } else {
+                    awaitingCompareGrant = true
+                    val action = android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+                    runCatching { startActivity(Intent(action, Uri.parse("package:$packageName"))) }
+                        .recoverCatching { startActivity(Intent(action)) }
+                        .onFailure {
+                            awaitingCompareGrant = false
+                            toast("请在系统设置中允许 DealPilot 显示在其他应用上层")
+                        }
+                }
+            }.show()
+    }
+
     private fun refreshState() {
         if (!::web.isInitialized || !isWorkbenchUrl(web.url)) return
         val accessibility = AccessibilitySetup.inspect(this)
@@ -307,6 +340,9 @@ class MainActivity : Activity() {
             .put("searchConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("accessibilityConnected", accessibility.optBoolean("connected"))
             .put("accessibilityEnabled", accessibility.optBoolean("enabled"))
+            .put("compareEnabled", comparePrefs.getBoolean("enabled", false))
+            .put("compareNotice", comparePrefs.getString("notice", ""))
+            .put("overlayGranted", android.provider.Settings.canDrawOverlays(this))
             .put("version", BuildConfig.VERSION_NAME)
         // Only explicit public fields cross into JavaScript; API keys stay native.
         web.evaluateJavascript("""(() => {
@@ -383,10 +419,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        refreshState()
-        if (::web.isInitialized && isWorkbenchUrl(web.url)) {
-            web.evaluateJavascript("window.dispatchEvent(new Event('dealpilot:quick-resume'))", null)
+        if (awaitingCompareGrant) {
+            awaitingCompareGrant = false
+            if (android.provider.Settings.canDrawOverlays(this)) enableCompare()
+            else toast("未授权上层显示，悬浮比价仍关闭")
         }
+        refreshState()
         val returningTask = PhoneAccessibilityService.instance?.consumeShopReturn()
         if (returningTask != null && controller.url != null) {
             // Revoke phone input immediately, then persist through the Service so
@@ -502,7 +540,7 @@ class MainActivity : Activity() {
 
 /** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */
 internal object NativeActionPolicy {
-    private val actions = setOf("settings", "accessibility", "overlay", "runtime", "progress")
+    private val actions = setOf("settings", "accessibility", "compare", "runtime", "progress")
     fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
     private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
     /** Whether [value] is on the workbench origin: the DealPilot server (https) or a loopback test server. */
