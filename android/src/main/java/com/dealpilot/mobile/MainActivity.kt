@@ -341,7 +341,7 @@ class MainActivity : Activity() {
     private fun compareSettings() {
         val enabled = comparePrefs.getBoolean("enabled", false)
         AlertDialog.Builder(this).setTitle("悬浮比价")
-            .setMessage("开启后，拖动「比价」球可贴边停放。在淘宝、天猫或京东的购物车里单独勾选一件商品，点球选「标品比价」。\n\nDP 会打开灰色规格箭头，把该商品行和已选规格的局部图交给模型，保存本单选择，再去另一家购物车打开灰色规格箭头核对。购物车合计在手机上核对。不会加购、改勾选、领券或下单。关闭会结束进行中的比价。")
+            .setMessage("拖动小球可以贴边。展开后拖动顶部可移动窗口，点「收起」变回小球。在淘宝、天猫或京东的购物车里单独勾选一件商品，点球选「标品比价」。\n\n模型会看商品行、搜索结果和规格面板的局部图。DP 从购物车灰色箭头读出已选规格和件数，去另一家搜索并选好，再回购物车核对规格和合计。\n\n加购和勾选目标商品都要你单独允许，仅限本次。不会改原购物车，不领券、不下单、不付款。关闭会结束比价。")
             .setNegativeButton("取消", null)
             .setPositiveButton(if (enabled) "关闭悬浮比价" else "开启悬浮比价") { _, _ ->
                 if (enabled) {
