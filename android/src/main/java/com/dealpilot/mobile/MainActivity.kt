@@ -456,7 +456,7 @@ class MainActivity : Activity() {
         stateWatch?.cancel()
         stateWatch = scope.launch {
             fun current() = listOf(comparison?.homeState, comparison?.pausableTask,
-                comparePrefs.getBoolean("enabled",false), android.provider.Settings.canDrawOverlays(this))
+                comparePrefs.getBoolean("enabled",false), android.provider.Settings.canDrawOverlays(this@MainActivity))
             var last = current()
             while (activityResumed) {
                 delay(900)
