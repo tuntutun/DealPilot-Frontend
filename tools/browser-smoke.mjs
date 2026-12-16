@@ -48,7 +48,7 @@ const settle=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a
 const shot=async name=>{await settle();await page.locator('#toast-region').evaluate(node=>{node.textContent='';});return page.screenshot({path:path.join(out,name+'.png')});};
 const offer=url=>page.evaluate(url=>window.dispatchEvent(new CustomEvent('dealpilot:product-link',{detail:{url}})),url);
 const noOverflow=async()=>assert.equal(await page.evaluate(()=>{
-  const scroller=document.querySelector('.chat-scroll');
+  const scroller=document.querySelector('.chat-scroll,.compare-start');
   return document.documentElement.scrollWidth<=innerWidth+1&&scroller.scrollWidth<=scroller.clientWidth+1;
 }),true,'page must fit the viewport horizontally');
 const syntheticRow=(platform,amount,ref)=>({platform,cart_frame_ref:ref,
@@ -84,6 +84,24 @@ try{
     assert.match(await setting.innerText(),/只读购物车/);
     await page.evaluate(()=>{__qa.state.view='home';__qa.state.native=null;__qa.render(true);});
     assert.equal(await page.getByText('一键领优惠').count(),0);
+  });
+  await check('cart-first phones only open chat explicitly and show the current permission or task',async()=>{
+    const mode=payload=>page.evaluate(detail=>window.dispatchEvent(new CustomEvent('dealpilot:native-state',{detail})),
+      {compareHome:true,accessibilityConnected:true,compareEnabled:true,overlayGranted:true,...payload});
+    await mode({overlayGranted:false});
+    assert.equal(await page.locator('#new-task').count(),0);
+    assert.equal(await page.locator('[data-native="compare"]').count(),1);
+    await mode({compareState:'chat'});
+    assert.equal(await page.locator('[data-native="compare-pause"]').count(),1);
+    await mode({compareState:'ready'});
+    assert.equal(await page.locator('.compare-command').count(),2);
+    assert.equal(await page.getByText('查优惠').count(),0);
+    await noOverflow();
+    await page.locator('[data-action="open-legacy"]').click();
+    assert.equal(await page.locator('#new-task').count(),1);
+    await page.locator('[data-action="compare-home"]').click();
+    assert.equal(await page.locator('#new-task').count(),0);
+    await page.evaluate(()=>{__qa.state.native=null;__qa.render(true)});
   });
   await check('home preserves the three shopping steps',async()=>assert.equal(await page.locator('.flow-item').count(),3));
   await check('home has no horizontal overflow',noOverflow);
