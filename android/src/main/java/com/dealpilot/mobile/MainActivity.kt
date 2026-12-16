@@ -44,6 +44,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -141,6 +142,9 @@ class MainActivity : Activity() {
                             "settings" -> settings()
                             "accessibility" -> AccessibilitySetup.show(this@MainActivity)
                             "compare" -> compareSettings()
+                            "compare-taobao" -> openShop(false)
+                            "compare-jd" -> openShop(true)
+                            "compare-pause" -> pausePrevious()
                             "runtime" -> checkRuntime()
                             "progress" -> showProgress()
                         }
@@ -295,6 +299,33 @@ class MainActivity : Activity() {
     } }
     private val comparePrefs by lazy { getSharedPreferences("dp_compare_read", MODE_PRIVATE) }
     private var awaitingCompareGrant = false
+    private var stateWatch: Job? = null
+    private var shownTask: String? = null
+    private val comparison get() = PhoneAccessibilityService.instance?.comparison
+    private fun openShop(jd: Boolean) {
+        if (comparison?.homeState != "ready" || !comparePrefs.getBoolean("enabled",false) ||
+            !android.provider.Settings.canDrawOverlays(this)) {
+            refreshState()
+            toast("请先确认悬浮比价已就绪")
+            return
+        }
+        val packages = if (jd) listOf("com.jingdong.app.mall") else listOf("com.taobao.taobao","com.tmall.wireless")
+        val app = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
+        if (app == null) toast(if (jd) "未找到京东" else "未找到淘宝或天猫")
+        else runCatching { startActivity(app) }.onFailure { toast("请手动打开购物 App") }
+    }
+
+    private fun pausePrevious() {
+        val id = shownTask ?: return refreshState()
+        AlertDialog.Builder(this).setTitle("暂停之前的对话任务？")
+            .setMessage("保留任务记录，暂停后可在购物车使用比价球。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("暂停任务") { _, _ ->
+                if (comparison?.pausableTask == id) MobileService.controlTask(this,id,"pause")
+                else { refreshState(); toast("任务状态已更新") }
+            }.show()
+    }
+
 
     private fun enableCompare() {
         if (PhoneAccessibilityService.instance == null) {
@@ -310,7 +341,7 @@ class MainActivity : Activity() {
     private fun compareSettings() {
         val enabled = comparePrefs.getBoolean("enabled", false)
         AlertDialog.Builder(this).setTitle("悬浮比价")
-            .setMessage("开启后，拖动 dp 球可贴边停放。请先在两边购物车单独勾选要比的商品，再到淘宝、天猫或京东商品页点球。\n\n点一键比价后，DP 会把商品局部图和选项交给模型，自动跨平台搜索。购物车合计在手机上核对。不会加购、改勾选、领券或下单。关闭会结束进行中的比价。")
+            .setMessage("开启后，拖动「比价」球可贴边停放。在淘宝、天猫或京东的购物车里单独勾选一件商品，点球选「标品比价」。\n\nDP 会打开灰色规格箭头，把该商品行和已选规格的局部图交给模型，保存本单选择，再去另一家购物车打开灰色规格箭头核对。购物车合计在手机上核对。不会加购、改勾选、领券或下单。关闭会结束进行中的比价。")
             .setNegativeButton("取消", null)
             .setPositiveButton(if (enabled) "关闭悬浮比价" else "开启悬浮比价") { _, _ ->
                 if (enabled) {
@@ -334,12 +365,15 @@ class MainActivity : Activity() {
     private fun refreshState() {
         if (!::web.isInitialized || !isWorkbenchUrl(web.url)) return
         val accessibility = AccessibilitySetup.inspect(this)
+        shownTask = comparison?.pausableTask
         val payload = JSONObject()
             // The model is configured on the server; the phone only needs its server connection.
             .put("modelConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("searchConfigured", controller.vault.publicInfo().optBoolean("configured"))
             .put("accessibilityConnected", accessibility.optBoolean("connected"))
             .put("accessibilityEnabled", accessibility.optBoolean("enabled"))
+            .put("compareHome", true)
+            .put("compareState", comparison?.homeState ?: "waiting")
             .put("compareEnabled", comparePrefs.getBoolean("enabled", false))
             .put("compareNotice", comparePrefs.getString("notice", ""))
             .put("overlayGranted", android.provider.Settings.canDrawOverlays(this))
@@ -419,6 +453,17 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        stateWatch?.cancel()
+        stateWatch = scope.launch {
+            fun current() = listOf(comparison?.homeState, comparison?.pausableTask,
+                comparePrefs.getBoolean("enabled",false), android.provider.Settings.canDrawOverlays(this))
+            var last = current()
+            while (activityResumed) {
+                delay(900)
+                val next = current()
+                if (last != next) { last = next; refreshState() }
+            }
+        }
         if (awaitingCompareGrant) {
             awaitingCompareGrant = false
             if (android.provider.Settings.canDrawOverlays(this)) enableCompare()
@@ -437,6 +482,7 @@ class MainActivity : Activity() {
     }
     override fun onPause() {
         activityResumed = false
+        stateWatch?.cancel()
         syncProductLinkClipboard()
         pendingProductLink = null
         pendingClipboardChange = false
@@ -532,6 +578,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         exportTransfer?.cancel();exportDialog?.dismiss();exportDialog=null
         activityResumed = false
+        stateWatch?.cancel()
         syncProductLinkClipboard()
         pendingProductLink = null
         pendingClipboardChange = false
@@ -540,7 +587,7 @@ class MainActivity : Activity() {
 
 /** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */
 internal object NativeActionPolicy {
-    private val actions = setOf("settings", "accessibility", "compare", "runtime", "progress")
+    private val actions = setOf("settings", "accessibility", "compare", "compare-taobao", "compare-jd", "compare-pause", "runtime", "progress")
     fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
     private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
     /** Whether [value] is on the workbench origin: the DealPilot server (https) or a loopback test server. */
