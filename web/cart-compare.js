@@ -1,0 +1,369 @@
+// The Android host owns tasks and permissions. This view keeps only navigation state.
+(function(root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CartCompare = factory();
+})(typeof globalThis === 'object' ? globalThis : this, function() {
+  'use strict';
+
+  const sites = {tb:'淘宝', jd:'京东', tm:'天猫'};
+  const storeLink = {tb:'compare-taobao',jd:'compare-jd',tm:'compare-tmall'};
+  const statuses = {running:'比价中',paused:'已暂停',interrupted:'待恢复',done:'已完成',
+    partial:'部分结果',failed:'未完成',stopped:'已结束'};
+  const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+  const validRow = r => validId(r?.id) && ['tb','tm','jd'].includes(r.source) &&
+    ((['tb','tm','jd'].includes(r.target) && (r.source==='jd') !== (r.target==='jd')) ||
+      (r.legacy===true && r.target===''));
+  const pending = r => validRow(r) && !r.legacy && ['running','paused','interrupted'].includes(r.status);
+  const ended = r => validRow(r) && (['done','partial','failed','stopped'].includes(r.status) ||
+    (r.legacy===true && r.status==='interrupted'));
+  const list = items => Array.isArray(items) ? items : [];
+  const validCount = n => Number.isSafeInteger(n) && n>0;
+  const hasPrice = q => validCount(q?.cents);
+  const comparable = h => !h.legacy && h.status==='done' && h.exact===true && h.modelKnown===true && hasPrice(h.first) &&
+    hasPrice(h.second) && validCount(h.qty) && h.first.qty===h.qty && h.second.qty===h.qty;
+  const money = n => validCount(n)
+    ? '¥'+(n/100).toLocaleString('en-US',{minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}) : '待核实';
+  const pad = n => String(n).padStart(2,'0');
+  function when(ms, timeOnly=false) {
+    const d=new Date(ms);
+    if(!validCount(ms) || !Number.isFinite(d.getTime())) return '';
+    const hhmm=pad(d.getHours())+':'+pad(d.getMinutes());
+    return timeOnly ? hhmm+':'+pad(d.getSeconds()) : `${d.getMonth()+1}/${d.getDate()} ${hhmm}`;
+  }
+  function verdict(h) {
+    // The native quote engine alone determines a saving, percentage or tie.
+    if (comparable(h) && h.summary) return h.summary;
+    if (h.legacy && h.summary) return h.summary;
+    if (h.status==='done' && h.exact===false && h.summary) return h.summary;
+    if (hasPrice(h.first) && hasPrice(h.second)) return '仅列合计，暂不算差价';
+    if (hasPrice(h.first) || hasPrice(h.second)) return '已核实'+sites[hasPrice(h.first)?h.source:h.target]+'合计';
+    return h.status==='stopped'?'比价已结束':'未能核实价格';
+  }
+  const quantity = (q,unit) => validCount(q) ? q+' '+(unit||'件') : '';
+  const specText = (item,unit) => [...list(item?.specs),quantity(item?.qty,unit)].filter(Boolean).join(' · ');
+  const name = h => h.name || (h.legacy ? '旧版记录 · 尚未识别商品' : h.step===0 ? '待确认商品' : '型号待确认');
+  const icon = (n,size=18,cls='') => `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/cart-icons.svg#${n}"/></svg>`;
+  const logo = (p,small=false) => `<span class="site ${p} ${small?'small':''}" aria-hidden="true">${({tb:'淘',jd:'JD',tm:'猫'})[p]}</span>`;
+  const direction = h => `<span class="route">${logo(h.source,true)}${sites[h.source]}${icon('ArrowRight',14)}${h.target?logo(h.target,true)+sites[h.target]:"平台未记录"}</span>`;
+  const artwork = p => `<span class="dp-mini-art" aria-hidden="true">${icon('Package',31)}${logo(p,true)}</span>`;
+  const brand = '<img src="/assets/dealpilot-app-icon.svg" alt="">';
+  const chevron = icon('ChevronRight',16,'dp-next');
+  const spread = '<span class="spread"></span>';
+  const button = (destination,label,cls='',attrs='') => `<button type="button" class="${cls}" data-action="cart-view" data-dest="${destination}" ${attrs}>${label}</button>`;
+  // Only direct taps on links enter the native bridge. No command is executed by parsing a route.
+  const native = (command,label,cls='',id='',attrs='') => `<a class="${cls}" data-native="${command}" href="dealpilot://${command}${id?'?id='+id:''}" ${attrs}>${label}</a>`;
+  const operation = (h,op,label,cls='dp-dark') => native('compare-'+op,label,cls,h.id);
+  const linkContent = (title,sub,key,last=chevron) => `<span class="dp-link-icon">${icon(key,19)}</span><span class="dp-link-txt"><b>${title}</b>${sub?'<small>'+sub+'</small>':''}</span>${last}`;
+  const link = (page,title,sub,key) => button(page,linkContent(title,sub,key),'dp-link');
+  const chat = (sub='') => `<button type="button" class="dp-link" data-action="open-legacy">${linkContent('对话选购',sub,'MessageCircle')}</button>`;
+  const bar = (title,right='',back='back') => `<div class="dp-bar">${button(back,icon('ChevronLeft',23),'dp-icon','aria-label="返回"')}<b>${title}</b><div>${right}</div></div>`;
+  const more = h => button('options:'+h.id,icon('Ellipsis',20),'dp-icon','aria-label="管理记录"');
+  function tabs(page) {
+    return `<nav class="dp-nav" aria-label="DealPilot 主导航">${[['home','House','比价'],['records','History','记录'],['me','UserRound','我的']]
+      .map(([id,ic,label])=>button(id,icon(ic,22)+'<span>'+label+'</span>',page===id?'on':'',page===id?'aria-current="page"':'')).join('')}</nav>`;
+  }
+
+  function create(esc) {
+    let n={}, current=null, rows=[], page='home', stack=[], sheet='', detail='', archived=false, guideIndex=-1;
+    const record = () => rows.find(h=>h.id===detail);
+    const ready = () => n.accessibilityConnected===true && n.overlayGranted===true && n.compareEnabled===true;
+    const canOpen = () => ready() && n.compareState==='ready' && !current;
+    // Older native builds can still serve the new page while a release rolls out.
+    const supportsHistory = () => Array.isArray(n.compareRecords);
+    const overlayCommand = () => supportsHistory()?'compare-overlay':'compare';
+    const perms = () => !n.accessibilityConnected ? ['accessibility','开启屏幕辅助','先开启屏幕辅助','用于读取你选中的规格、数量和合计。']
+      : !n.overlayGranted ? [overlayCommand(),'允许上层显示','允许在其他应用上层显示','切到购物 App 时，仍然能点「比价」球。']
+      : ['compare','开启悬浮比价','开启悬浮比价','进入购物车后，点「比价」球发起比价。'];
+    const stateHint = () => ({chat:'对话任务正在占用手机',queued:'有任务正在排队',running:'比价任务进行中'})[n.compareState]||'正在连接手机';
+    const summary = h => `<div class="dp-summary">${artwork(h.source)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>`;
+    function tile(h,mini=false) {
+      return button('result:'+h.id,`${artwork(h.source)}<span class="dp-capt"><b>${esc(name(h))}</b><small>${esc(specText(h,h.unit)||statuses[h.status])}</small><span class="dp-difference">${esc(verdict(h))}</span></span>
+        <span class="dp-age">${when(h.updated||h.started)}${chevron}</span>`,'dp-tile'+(mini?' dp-tile-home':''));
+    }
+    const liveTile = h => button('task',`${artwork(h.source)}<span class="dp-capt"><b>${statuses[h.status]} · ${esc(name(h))}</b><small>${esc(h.reason||h.progress)}</small><span class="dp-difference">查看当前任务</span></span>${chevron}`,'dp-tile dp-live');
+
+    function launch() {
+      let title, body, actions, tmall='';
+      if(current) {
+        title='当前有一单比价';
+        body=esc(current.reason||current.progress||statuses[current.status]);
+        actions=button('task','查看任务'+icon('ArrowRight',16),'dp-dark');
+      } else if(!ready()) {
+        const [command,label,heading,copy]=perms();
+        title=heading;
+        body=copy;
+        actions=native(command,label,'dp-dark');
+      } else if(canOpen()) {
+        title='悬浮球已开启';
+        body='打开购物车，只勾选要比的一行。';
+        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p,true)+'打开'+sites[p],'dp-store')).join('');
+        if(supportsHistory()) tmall=native(storeLink.tm,'从天猫购物车发起'+icon('ChevronRight',13),'dp-tmall');
+      } else {
+        title=stateHint();
+        body=n.compareState==='chat'?'先暂停对话任务，保留进度后即可比价。':n.compareState==='running'?'请在悬浮球或进度条查看当前任务。':'请等手机就绪后再打开购物车。';
+        actions=n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):'';
+      }
+      return `<section class="dp-launch"><div class="dp-status" role="status">
+        ${button(current?'task':'permissions',current?.status==='paused'?'暂停':'比价','dp-orb',current?'aria-label="查看当前任务"':'aria-label="查看悬浮比价设置"')}
+        <div><b>${title}</b><p>${body}</p></div></div>${n.compareNotice?'<p class="dp-notice">'+esc(n.compareNotice)+'</p>':''}
+        ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}${tmall}</section>`;
+    }
+    function home() {
+      const active=rows.filter(h=>!h.archived);
+      const recent=active.find(h=>hasPrice(h.first)||hasPrice(h.second))||active[0];
+      const steps=[['ShoppingCart','勾选商品'],['ScanSearch','自动找同款'],['ReceiptText','核对合计']];
+      return `<div class="dp-top">${button('drawer',brand+'<strong>DealPilot</strong>','dp-wordmark','aria-label="打开任务侧栏"')}${spread}${button('permissions',icon('Settings',17)+'设置','dp-settings')}</div>
+        <div class="dp-scroll dp-home">
+        <div class="dp-hero"><h2>购物车比价</h2><p>按你选的规格，去另一家找同款。</p></div>
+        ${launch()}
+        <div class="dp-section-bar"><h3>怎么比价</h3>${button('guide','查看步骤'+chevron)}</div>
+        <div class="dp-steps">${steps.map(([ic,label],i)=>button('guide:'+i,`<span>${icon(ic,21)}</span>${label}`,'dp-tip')).join(icon('ChevronRight',14))}</div>
+        <div class="dp-section-bar"><h3>最近比价</h3>${button('records','全部记录'+chevron)}</div>
+        ${recent?tile(recent,true):'<div class="dp-none dp-first">完成比价后可在这里回看。</div>'}
+        ${chat('输入商品名或链接，查看价格与优惠')}
+        </div>${tabs('home')}`;
+    }
+
+    function guide() {
+      const info=[['从一边购物车开始','只勾选要比的一行商品，点悬浮球，选择「标品比价」。DP 会打开这行的灰色规格箭头，记下颜色、版本和件数。'],
+        ['自动去另一家搜同款','对照商品名和已选规格找同款，先检查购物车。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
+        ['再核一次购物车','打开另一边的灰色箭头，确认商品和件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
+      return `${bar('使用指南')}<div class="dp-scroll">
+        <h2>只需准备一边购物车</h2><p class="dp-copy">淘宝、天猫和京东之间双向查价。</p>
+        ${info.map(([title,copy],i)=>`<div class="dp-guide-step ${i===guideIndex?'selected':''}"><i>${i+1}</i><div><b>${title}</b><p>${copy}</p></div></div>`).join('')}
+        <p class="dp-disclosure">${icon('ShieldCheck',17)}标品比价不领券、不下单、不付款。</p>
+        </div><div class="dp-footer">${current?button('task','查看当前任务','dp-dark'):!ready()?button('permissions','去开启权限','dp-dark'):button('home','返回首页选择平台','dp-dark')}</div>`;
+    }
+
+    function me() {
+      return `${bar('我的','','home')}<div class="dp-scroll dp-account">
+        <div class="dp-identity">${brand}<div><h2>DealPilot</h2><p>买之前，核清楚。</p></div></div>
+        <h4>购物辅助</h4>
+        ${link('permissions','悬浮比价',ready()?'已就绪 · 每次单独授权':'还需要完成权限设置','Layers')}
+        ${native('accessibility',linkContent('屏幕辅助',n.accessibilityConnected?'已连接':'未连接','ScanEye'),'dp-link')}
+        ${link('guide','使用指南','查看比价步骤和操作范围','BookOpen')}
+        <h4>我的数据</h4>
+        ${link('records','比价记录','回看商品、规格和两边合计','History')}
+        ${link('privacy','记录与隐私','查看数据的使用范围','ShieldCheck')}
+        <h4>高级设置</h4>
+        ${native('runtime',linkContent('检查运行状态','','Activity'),'dp-link')}
+        ${native('settings',linkContent('服务端连接','','SlidersHorizontal'),'dp-link')}
+        <div class="dp-caption">DealPilot ${esc(n.version)}</div></div>${tabs('me')}`;
+    }
+    function permissions() {
+      const row=(command,title,desc,key,on,toggle=false)=>{
+        const status=toggle?`<i class="switch ${on?'on':''}"></i>`:`<small class="dp-toggle-status ${on?'on':''}">${on?'已开启':'未开启'}</small>${chevron}`;
+        return native(command,linkContent(title,desc,key,status),'dp-link','',toggle?`role="switch" aria-checked="${!!on}"`:'');
+      };
+      const [command,label]=perms();
+      return `${bar('悬浮比价设置')}<div class="dp-scroll dp-settings-body">
+        <div class="dp-perm-head"><span class="dp-orb">比价</span><b>${ready()?'悬浮比价已就绪':'完成设置后即可比价'}</b><p>${ready()?'进入购物车后，点屏幕边缘的「比价」球。':'请开启下方权限和悬浮比价开关。'}</p></div>
+        ${row('accessibility','屏幕辅助','识别已选商品，自动搜索和核价','ScanEye',n.accessibilityConnected)}
+        ${row(overlayCommand(),'上层显示','切换购物 App 后仍可查看进度','Layers',n.overlayGranted)}
+        ${row('compare','悬浮比价','显示可拖动的比价球','CircleDot',n.compareEnabled,true)}
+        <div class="dp-policy"><b>仅对本次比价生效</b><p>自动加购与勾选默认关闭，每次开始前分别选择。暂停时停止自动操作。</p></div>
+        <p class="dp-caption">${esc(n.compareNotice||'屏幕辅助和上层显示权限可在系统设置中管理。')}</p>
+        </div><div class="dp-footer">${ready()?button('back','返回','dp-dark'):native(command,label,'dp-dark')}</div>`;
+    }
+    function privacy() {
+      const sections=[['屏幕读取','比价会读取购物页面。商品行、搜索结果和规格面板的局部图会发给模型，用于识别商品和已选规格。'],
+        ['加购和勾选','这两项操作每次默认关闭。已经加购的商品会留在购物车里，结束任务或删除记录都不会撤销加购。'],
+        ['比价记录','这里展示本机的商品、规格、合计、核价时间和操作过程。归档可恢复到列表，不会自动继续操作。'],
+        ['对话选购','对话选购有单独的任务列表。你可以进入对话选购，在左上角查看和管理记录。']];
+      return `${bar('记录与隐私')}<div class="dp-scroll dp-privacy"><h2>你能决定每次操作</h2>
+        ${sections.map(([t,p])=>`<h3>${t}</h3><p class="dp-copy">${p}</p>`).join('')}
+        ${link('records','管理比价记录','归档、恢复或删除单条记录','Archive')}</div>`;
+    }
+
+    function records() {
+      const items=rows.filter(h=>!!h.archived===archived);
+      const live=!archived && current;
+      return `${bar('比价记录','','home')}
+        <div class="dp-record-tabs">${button('active','我的比价',!archived?'on':'',`aria-pressed="${!archived}"`)}${button('archived','已归档',archived?'on':'',`aria-pressed="${archived}"`)}</div>
+        <div class="dp-scroll dp-record-list">${live?liveTile(current):''}
+        ${items.map(h=>`<div class="dp-record"><div class="dp-row">${direction(h)}${spread}${more(h)}</div>${tile(h)}</div>`).join('')}
+        ${!items.length&&!live?`<div class="dp-none">${icon('Archive',30)}还没有${archived?'已归档的':''}比价记录</div>`:''}
+        </div>${tabs('records')}`;
+    }
+    function task(h) {
+      const stages=['读取'+sites[h.source]+'购物车','在'+sites[h.target]+'查找同款','匹配规格和数量','复现原单','核对'+sites[h.target]+'合计'];
+      const step=Number.isInteger(h.step) && h.step>=0 && h.step<stages.length ? h.step : 0;
+      const running=h.status==='running';
+      const blocked=['waiting','queued','chat'].includes(n.compareState);
+      const verify=h.status==='interrupted' && h.written===true;
+      const resume=running?operation(h,'pause','暂停比价'):
+        !ready()?button('permissions','去开启权限','dp-dark'):
+        n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):
+        blocked?native('runtime','检查运行状态','dp-dark'):operation(h,'resume',verify?'去'+sites[h.target]+'核对':'继续比价');
+      return `${bar('当前任务')}<div class="dp-scroll dp-task">
+        <div class="dp-hintline">${direction(h)}${spread}${statuses[h.status]}</div>
+        ${summary(h)}
+        <div class="dp-policy" role="status"><b>${esc(h.progress||stages[step])}</b>
+        ${h.reason?'<p>'+esc(h.reason)+'</p>':''}${blocked?'<p>'+esc(stateHint())+'</p>':''}
+        ${verify?'<p>上次可能已经加购或勾选，请手动核对目标购物车。不会重复执行。</p>':''}
+        ${n.compareNotice?'<p>'+esc(n.compareNotice)+'</p>':''}</div>
+        <div class="dp-stage-list">${stages.map((title,i)=>{
+          const price=i===0?h.first:i===4?h.second:null;
+          return `<div class="dp-row ${i<=step?'ready':''}">${icon(i<step?'CircleCheck':i===step?'CircleDot':'Clock3',18)}${title}${spread}${hasPrice(price)?money(price.cents):i===step?'进行到这里':''}</div>`;
+        }).join('')}</div>
+        <p class="dp-caption">任务 ${h.id.slice(0,10)} · ${when(h.started)}</p>
+        </div><div class="dp-footer">${button('stop:'+h.id,'结束任务','dp-light')}${resume}</div>`;
+    }
+    function result(h) {
+      const both=comparable(h);
+      const lower=both && h.first.cents!==h.second.cents ? (h.first.cents<h.second.cents?'source':'target') : '';
+      const stale=[h.first,h.second].some(q=>hasPrice(q) && validCount(q.time) && Date.now()-q.time>=600000);
+      const card=(q,side)=>{
+        const p=h[side],better=side===lower,valid=hasPrice(q);
+        if(!p) return '<p class="dp-copy">旧记录没有保存目标平台。</p>';
+        const content=`<span class="dp-row">${logo(p)}<b>${sites[p]}</b>${better?'<em>合计更低</em>':''}${spread}<strong>${money(q?.cents)}</strong>${valid?chevron:''}</span>
+          <span class="dp-money-product">${esc([q?.name,specText(q,h.unit)].filter(Boolean).join(' · ')||'未确认商品')}</span>
+          <small>${esc(side==='source'?'原购物车':h.effect||'目标购物车')}${valid&&when(q.time)?' · '+when(q.time,true)+' 核价':''}</small>`;
+        return valid?button('snapshot:'+side,content,'dp-money'+(better?' better':'')):`<div class="dp-money">${content}</div>`;
+      };
+      const again=h.legacy?button('home','返回比价首页','dp-dark'):current?button('task','返回当前任务','dp-dark'):!ready()?button('permissions','去开启权限','dp-dark'):
+        canOpen()?operation(h,'repeat',h.modelKnown && list(h.specs).length?'按此规格再比':'重新确认规格'):button('home','返回比价首页','dp-dark');
+      const explanation=h.detail||h.reason;
+      return `${bar('比价详情',more(h))}<div class="dp-scroll dp-result">
+        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
+        <h2>${esc(verdict(h))}</h2>
+        ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
+        ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
+        ${summary(h)}
+        ${card(h.first,'source')}${card(h.second,'target')}
+        ${stale?'<p class="dp-stale">已超过 10 分钟，建议再核一次价格。</p>':''}
+        ${link('process','核价依据与过程',esc(h.effect||'查看操作记录'),'ListChecks')}
+        </div><div class="dp-footer">${button('records','全部记录','dp-light')}${again}</div>`;
+    }
+    function process(h) {
+      const a=h.first?.cents,b=h.second?.cents;
+      const breakdown=comparable(h)?sites[h.source]+' '+money(a)+' · '+sites[h.target]+' '+money(b):'仅列出已确认的价格，不推算价差。';
+      const entries=list(h.events).filter(Boolean);
+      return `${bar('核价依据与过程')}<div class="dp-scroll dp-process">
+        <div class="dp-policy"><b>${esc(verdict(h))}</b><p>${breakdown}</p></div>
+        <h3>本次操作${Number.isSafeInteger(h.calls)?' · 模型调用 '+h.calls+' 次':''}</h3>
+        ${entries.map(entry=>`<div class="dp-event"><div class="dp-event-meta"><small>${when(entry.time,true)}</small>${['tb','jd','tm'].includes(entry.site)?sites[entry.site]:''}
+          ${entry.kind?`<i class="${String(entry.kind).startsWith('模型')?'ai':''}">${esc(entry.kind==='legacy'?'旧版':entry.kind)}</i>`:''}</div>
+          <strong>${esc(entry.title)}</strong>${entry.note?'<p>'+esc(entry.note)+'</p>':''}</div>`).join('')||'<p class="dp-copy">未记录更多过程。</p>'}
+        <p class="dp-caption">任务 ${h.id.slice(0,10)}</p></div>`;
+    }
+    function snapshot(h) {
+      const source=page==='source',q=source?h.first:h.second,p=h[page];
+      if(!p || !hasPrice(q)) return result(h);
+      const visit=current?button('task','返回当前任务','dp-dark'):canOpen()?operation(h,page,'打开'+sites[p]+'购物车'):
+        button(ready()?'home':'permissions',ready()?'返回比价首页':'去开启权限','dp-dark');
+      return `${bar(sites[p]+'购物车')}<div class="dp-scroll dp-snapshot">
+        <p class="dp-snapshot-note">核价时的商品快照</p>
+        <div class="dp-merchant">${logo(p)}${esc(q.shop||sites[p])}</div>
+        <div class="dp-summary">${artwork(p)}<div><b>${esc(q.name||'商品名称待确认')}</b><p>${esc(specText(q,h.unit))}</p></div></div>
+        <div class="dp-row">购物车合计${spread}<strong>${money(q.cents)}</strong></div>
+        <p class="dp-copy">${when(q.time)} 核价 · 仅供回看，当前价格以购物车为准。</p>
+        </div><div class="dp-footer">${button('back','返回详情','dp-light')}${visit}</div>`;
+    }
+
+    function modal() {
+      const mask='<div class="dp-mask" data-action="cart-view" data-dest="dismiss"></div>';
+      if(sheet==='drawer') {
+        const items=rows.filter(h=>!h.archived).slice(0,6);
+        return `${mask}<section class="dp-drawer" role="dialog" aria-modal="true" aria-label="任务侧栏">
+          <div class="dp-row"><b>任务与记录</b>${spread}${button('dismiss',icon('X',20),'dp-icon','aria-label="关闭侧栏"')}</div>
+          ${current?liveTile(current):button(ready()?'home':'permissions',icon('Plus',17)+'新建比价','dp-dark')}
+          <div class="dp-drawer-scroll">${items.map(h=>tile(h)).join('')||'<p class="dp-caption">还没有比价记录</p>'}</div>
+          ${link('records','比价记录','','History')}${chat()}${link('me','个人中心','','UserRound')}</section>`;
+      }
+      const h=sheet==='stop'?current:record();
+      if(!h) return '';
+      let title,copy='',actions;
+      if(sheet==='stop') {
+        title='结束这次比价？';
+        copy='保留已核实的金额，不会删除已加入购物车的商品。';
+        actions=operation(h,'stop','结束并保留记录');
+      } else if(sheet==='delete') {
+        title='删除这条比价记录？';
+        copy='删除后无法恢复，不会改变购物车里的商品。';
+        actions=operation(h,'delete','确认删除','dp-light dp-danger');
+      } else {
+        title=esc(name(h));
+        actions=(h.archived?operation(h,'unarchive',icon('ArchiveRestore',17)+'恢复记录','dp-light'):
+          operation(h,'archive',icon('Archive',17)+'归档记录','dp-light'))+
+          button('delete',icon('Trash2',16)+'删除记录','dp-light dp-danger');
+      }
+      return `${mask}<section class="dp-sheet" role="dialog" aria-modal="true" aria-labelledby="dp-confirm"><h3 id="dp-confirm">${title}</h3>
+        ${copy?'<p>'+copy+'</p>':''}${actions}${button('dismiss','取消','dp-cancel')}</section>`;
+    }
+
+    function go(destination,replace=false) {
+      sheet='';
+      if(destination==='home') stack=[];
+      else if(!replace && destination!==page) {
+        stack.push(page);
+        if(stack.length>10) stack.shift();
+      }
+      page=destination;
+    }
+    function back() {
+      if(sheet) { sheet=''; return true; }
+      if(page==='home') return false;
+      go(stack.pop()||'home',true);
+      return true;
+    }
+    function action(value) {
+      const [cmd,arg]=String(value).split(':');
+      switch(cmd) {
+        case 'back': back(); break;
+        case 'dismiss': sheet=''; break;
+        case 'drawer': sheet='drawer'; break;
+        case 'home': case 'me': case 'privacy': case 'permissions': case 'task': case 'process':
+          if(cmd==='me') stack=[];
+          go(cmd); break;
+        case 'guide': guideIndex=Number(arg); go('guide'); break;
+        case 'records': archived=false; stack=[]; go('records',true); break;
+        case 'archived': case 'active': archived=cmd==='archived'; sheet=''; break;
+        case 'result': case 'options':
+          if(!rows.some(h=>h.id===arg)) break;
+          detail=arg;
+          if(cmd==='result') go('result'); else sheet='options';
+          break;
+        case 'stop': if(page==='task' && arg===current?.id && current) sheet='stop'; break;
+        case 'delete': if(sheet==='options' && record()) sheet='delete'; break;
+        case 'snapshot': if(['source','target'].includes(arg) && record()) go(arg); break;
+      }
+    }
+
+    // Route messages select an existing local record only, never a host operation.
+    function accept(next) {
+      n=next||{};
+      rows=list(n.compareRecords).filter(ended).sort((a,b)=>(b.updated||b.started)-(a.updated||a.started));
+      const old=current;
+      current=pending(n.compareCurrent)?n.compareCurrent:null;
+      const route=n.compareRoute;
+      if(route==='records') { action('records'); return true; }
+      if(typeof route==='string' && route.startsWith('result:') && rows.some(h=>h.id===route.slice(7))) {
+        action('records');
+        action(route);
+        archived=!!record()?.archived;
+        return true;
+      }
+      if(page==='task' && old && current?.id!==old.id) {
+        action('records');
+        if(rows.some(h=>h.id===old.id)) action('result:'+old.id);
+      }
+      if(['result','source','target','process'].includes(page) && !record()) action('records');
+      if(sheet==='options'||sheet==='delete') {
+        const row=record();
+        if(!row || !!row.archived!==archived) { stack=[]; go('records',true); }
+      }
+      return false;
+    }
+    function render() {
+      const views={home,me,permissions,privacy,guide,records,task,result,source:snapshot,target:snapshot,process};
+      const h=page==='task'?current:record();
+      if(!h && ['task','result','process','source','target'].includes(page)) go('home');
+      const overlay=sheet?modal():'';
+      return `<div id="dp" data-page="${page}" data-ui-key="cart-${page}">
+        <div class="dp-content" ${overlay?'inert':''}>${views[page](h)}</div>${overlay}</div>`;
+    }
+    return {action,back,accept,render};
+  }
+  return {create};
+});

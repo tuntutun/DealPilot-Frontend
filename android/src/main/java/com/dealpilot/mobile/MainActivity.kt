@@ -127,9 +127,9 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (pageFailed || !isWorkbenchUrl(url)) return
                     startup.visibility = View.GONE
+                    workbenchReady = true
                     refreshState()
                     openPendingTask()
-                    workbenchReady = true
                     readProductLinkClipboard()
                     deliverProductLink()
                 }
@@ -138,12 +138,29 @@ class MainActivity : Activity() {
                     if (uri.scheme == "dealpilot") {
                         // Native settings are available only to a deliberate tap in our
                         // authenticated top-level page; a remote page/frame cannot call them.
+                        if (!workbenchReady || !activityResumed || pageFailed || !this@MainActivity.hasWindowFocus() ||
+                            request.isRedirect || request.method != "GET") return true
+                        val operation = NativeActionPolicy.compareAction(uri.toString(), view.url,
+                            controller.url, request.isForMainFrame, request.hasGesture())
+                        if (operation != null) {
+                            val (action, id) = operation
+                            // A stale result cannot act on a newer task, even after a route change.
+                            val current = action in setOf("stop", "resume", "pause")
+                            val available = if (current) shownCompare == id else id in shownRecords
+                            if (available) {
+                                CompareHistory.command(this@MainActivity, action, id)
+                            } else toast("记录已更新，请重新选择")
+                            refreshState()
+                            return true
+                        }
                         when (NativeActionPolicy.action(uri.toString(), view.url, controller.url, request.isForMainFrame, request.hasGesture())) {
                             "settings" -> settings()
                             "accessibility" -> AccessibilitySetup.show(this@MainActivity)
                             "compare" -> compareSettings()
-                            "compare-taobao" -> openShop(false)
-                            "compare-jd" -> openShop(true)
+                            "compare-taobao" -> openShop("tb")
+                            "compare-jd" -> openShop("jd")
+                            "compare-tmall" -> openShop("tm")
+                            "compare-overlay" -> overlaySettings()
                             "compare-pause" -> pausePrevious()
                             "runtime" -> checkRuntime()
                             "progress" -> showProgress()
@@ -302,17 +319,27 @@ class MainActivity : Activity() {
     private var stateWatch: Job? = null
     private var shownTask: String? = null
     private val comparison get() = PhoneAccessibilityService.instance?.comparison
-    private fun openShop(jd: Boolean) {
+    private var shownCompare: String? = null
+    private var shownRecords = emptySet<String>()
+
+    private fun openShop(platform: String) {
         if (comparison?.homeState != "ready" || !comparePrefs.getBoolean("enabled",false) ||
             !android.provider.Settings.canDrawOverlays(this)) {
             refreshState()
             toast("请先确认悬浮比价已就绪")
             return
         }
-        val packages = if (jd) listOf("com.jingdong.app.mall") else listOf("com.taobao.taobao","com.tmall.wireless")
-        val app = packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
-        if (app == null) toast(if (jd) "未找到京东" else "未找到淘宝或天猫")
-        else runCatching { startActivity(app) }.onFailure { toast("请手动打开购物 App") }
+        comparison?.openPlatform(platform)
+    }
+
+    private fun overlaySettings() {
+        val action = android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+        runCatching { startActivity(Intent(action, Uri.parse("package:$packageName"))) }
+            .recoverCatching { startActivity(Intent(action)) }
+            .onFailure {
+                awaitingCompareGrant = false
+                toast("请在系统设置中允许 DealPilot 显示在其他应用上层")
+            }
     }
 
     private fun pausePrevious() {
@@ -341,7 +368,7 @@ class MainActivity : Activity() {
     private fun compareSettings() {
         val enabled = comparePrefs.getBoolean("enabled", false)
         AlertDialog.Builder(this).setTitle("悬浮比价")
-            .setMessage("拖动小球可以贴边。展开后拖动顶部可移动窗口，点「收起」变回小球。在淘宝、天猫或京东的购物车里单独勾选一件商品，点球选「标品比价」。\n\n模型会看商品行、搜索结果和规格面板的局部图。DP 从购物车灰色箭头读出已选规格和件数，去另一家搜索并选好，再回购物车核对规格和合计。\n\n加购和勾选目标商品都要你单独允许，仅限本次。不会改原购物车，不领券、不下单、不付款。关闭会结束比价。")
+            .setMessage("拖动小球可以贴边。展开后拖动顶部可移动窗口，点「收起」变回小球。在淘宝、天猫或京东的购物车里单独勾选一件商品，点球选「标品比价」。\n\n模型会看商品行、搜索结果和规格面板的局部图。DP 从购物车灰色箭头读出已选规格和件数，去另一家搜索并选好，再回购物车核对规格和合计。\n\n加购和勾选目标商品都要你单独允许，仅限本次。不会改原购物车，不领券、不下单、不付款。关闭会暂停比价，回 DP 可结束任务。")
             .setNegativeButton("取消", null)
             .setPositiveButton(if (enabled) "关闭悬浮比价" else "开启悬浮比价") { _, _ ->
                 if (enabled) {
@@ -351,19 +378,17 @@ class MainActivity : Activity() {
                     enableCompare()
                 } else {
                     awaitingCompareGrant = true
-                    val action = android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                    runCatching { startActivity(Intent(action, Uri.parse("package:$packageName"))) }
-                        .recoverCatching { startActivity(Intent(action)) }
-                        .onFailure {
-                            awaitingCompareGrant = false
-                            toast("请在系统设置中允许 DealPilot 显示在其他应用上层")
-                        }
+                    overlaySettings()
                 }
             }.show()
     }
 
     private fun refreshState() {
-        if (!::web.isInitialized || !isWorkbenchUrl(web.url)) return
+        if (!::web.isInitialized || !activityResumed || !workbenchReady || pageFailed ||
+            !NativeActionPolicy.isPrimaryPage(web.url, controller.url)) return
+        val origin = runCatching {
+            URI(controller.url).let { "${it.scheme}://${it.host}:${it.port}" }
+        }.getOrNull() ?: return
         val accessibility = AccessibilitySetup.inspect(this)
         shownTask = comparison?.pausableTask
         val payload = JSONObject()
@@ -378,8 +403,15 @@ class MainActivity : Activity() {
             .put("compareNotice", comparePrefs.getString("notice", ""))
             .put("overlayGranted", android.provider.Settings.canDrawOverlays(this))
             .put("version", BuildConfig.VERSION_NAME)
-        // Only explicit public fields cross into JavaScript; API keys stay native.
+        CompareHistory.attach(this, payload)
+        shownCompare = payload.optJSONObject("compareCurrent")?.optString("id")
+        shownRecords = payload.optJSONArray("compareRecords")?.let { rows ->
+            (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("id") }.toSet()
+        }.orEmpty()
+        // A navigation may complete between evaluation and dispatch. Recheck the top document.
         web.evaluateJavascript("""(() => {
+            if (window !== window.top || location.origin !== ${JSONObject.quote(origin)} ||
+                location.search || !['', '/', '/index.html'].includes(location.pathname)) return;
             document.title = 'DealPilot · 购物助手';
             document.documentElement.dataset.nativeApp = 'true';
             window.dealpilotNativeState = $payload;
@@ -453,10 +485,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        comparison?.onDpHome()
         stateWatch?.cancel()
         stateWatch = scope.launch {
             fun current() = listOf(comparison?.homeState, comparison?.pausableTask,
-                comparePrefs.getBoolean("enabled",false), android.provider.Settings.canDrawOverlays(this@MainActivity))
+                comparePrefs.getBoolean("enabled",false), android.provider.Settings.canDrawOverlays(this@MainActivity),
+                CompareHistory.version(this@MainActivity))
             var last = current()
             while (activityResumed) {
                 delay(900)
@@ -587,7 +621,9 @@ class MainActivity : Activity() {
 
 /** A fixed navigation allowlist; no JavaScript interface is exposed to frames. */
 internal object NativeActionPolicy {
-    private val actions = setOf("settings", "accessibility", "compare", "compare-taobao", "compare-jd", "compare-pause", "runtime", "progress")
+    private val actions = setOf("settings", "accessibility", "compare", "compare-taobao", "compare-tmall",
+        "compare-jd", "compare-overlay", "compare-pause", "runtime", "progress")
+    private val compareOperation = Regex("""dealpilot://compare-(archive|unarchive|delete|repeat|resume|stop|source|target|pause)\?id=([0-9a-f]{32})""")
     fun taskId(value: String?): String? = value?.takeIf { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")) }
     private fun parse(value: String?): URI? = value?.let { runCatching { URI(it) }.getOrNull() }
     /** Whether [value] is on the workbench origin: the DealPilot server (https) or a loopback test server. */
@@ -600,13 +636,22 @@ internal object NativeActionPolicy {
             && local.rawUserInfo == null && target.rawUserInfo == null
             && target.scheme == local.scheme && target.host == local.host && target.port == local.port
     }
+    fun isPrimaryPage(source: String?, origin: String?): Boolean {
+        if (!isLocalUrl(source, origin)) return false
+        val page = parse(source) ?: return false
+        return page.rawPath in setOf("", "/", "/index.html") && page.rawQuery == null
+    }
+    fun compareAction(value: String, source: String?, origin: String?, mainFrame: Boolean,
+                      userGesture: Boolean): Pair<String,String>? {
+        if (!mainFrame || !userGesture || !isPrimaryPage(source, origin)) return null
+        val match = compareOperation.matchEntire(value) ?: return null
+        return match.groupValues[1] to match.groupValues[2]
+    }
     fun action(value: String, source: String?, origin: String?, mainFrame: Boolean, userGesture: Boolean): String? {
-        if (!mainFrame || !userGesture || !isLocalUrl(source, origin)) return null
-        val page = parse(source) ?: return null
-        if (page.rawPath !in setOf("", "/", "/index.html")) return null
+        if (!mainFrame || !userGesture || !isPrimaryPage(source, origin)) return null
         val command = parse(value) ?: return null
         if (command.scheme != "dealpilot" || command.rawUserInfo != null || command.port != -1
             || command.rawQuery != null || command.rawFragment != null || command.rawPath !in setOf("", "/")) return null
-        return command.host?.takeIf { it in actions }
+        return command.host?.takeIf { it in actions && value == "dealpilot://$it" }
     }
 }

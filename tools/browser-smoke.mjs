@@ -48,7 +48,7 @@ const settle=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a
 const shot=async name=>{await settle();await page.locator('#toast-region').evaluate(node=>{node.textContent='';});return page.screenshot({path:path.join(out,name+'.png')});};
 const offer=url=>page.evaluate(url=>window.dispatchEvent(new CustomEvent('dealpilot:product-link',{detail:{url}})),url);
 const noOverflow=async()=>assert.equal(await page.evaluate(()=>{
-  const scroller=document.querySelector('.chat-scroll,.compare-start');
+  const scroller=document.querySelector('.chat-scroll,.dp-scroll');
   return document.documentElement.scrollWidth<=innerWidth+1&&scroller.scrollWidth<=scroller.clientWidth+1;
 }),true,'page must fit the viewport horizontally');
 const syntheticRow=(platform,amount,ref)=>({platform,cart_frame_ref:ref,
@@ -85,29 +85,97 @@ try{
     await page.evaluate(()=>{__qa.state.view='home';__qa.state.native=null;__qa.render(true);});
     assert.equal(await page.getByText('一键领优惠').count(),0);
   });
+
+  const mode=payload=>page.evaluate(detail=>window.dispatchEvent(new CustomEvent('dealpilot:native-state',{detail})),
+    {compareHome:true,accessibilityConnected:true,compareEnabled:true,overlayGranted:true,compareState:'ready',compareRecords:[],...payload});
+  const openCartView=dest=>page.locator('#dp [data-dest="'+dest+'"]').first().click();
+  const assertCommand=async(command,id='')=>assert.equal(
+    await page.locator('#dp [data-native="compare-'+command+'"]').first().getAttribute('href'),
+    'dealpilot://compare-'+command+(id?'?id='+id:''));
+  const androidBack=async()=>assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('dealpilot:back',{cancelable:true}))),false);
+  const now=Date.now();
+  const quote={cents:699900,time:now,name:'无线降噪耳机',shop:'品牌自营旗舰店',specs:['白色','标准版'],qty:1};
+  const current={id:'a'.repeat(32),started:now-300000,updated:now,source:'tb',target:'jd',status:'paused',step:1,
+    name:quote.name,specs:quote.specs,qty:1,unit:'件',modelKnown:true,first:quote,progress:'正在京东搜索同款',reason:'已返回 DealPilot，自动操作已暂停。'};
+  const row={...current,id:'b'.repeat(32),status:'done',reason:'',step:4,exact:true,summary:'京东 1件 便宜200 元（约 2.86%）',effect:'已加购并勾选',calls:5,detail:'同款、同规格、同数量，均按购物车合计。',
+    second:{...quote,cents:679900},events:[{time:now,site:'tb',kind:'模型识别',title:'读取已选规格',note:'白色 · 标准版'},
+      {time:now,site:'jd',kind:'程序核价',title:'核对购物车合计',note:'连续两次合计一致'}]};
+  const archived={...row,id:'c'.repeat(32),source:'jd',target:'tm',archived:true};
+  const compareRecords=[row,archived];
   await check('cart-first phones only open chat explicitly and show the current permission or task',async()=>{
-    const mode=payload=>page.evaluate(detail=>window.dispatchEvent(new CustomEvent('dealpilot:native-state',{detail})),
-      {compareHome:true,accessibilityConnected:true,compareEnabled:true,overlayGranted:true,...payload});
-    await mode({overlayGranted:false});
+    await resize(390,774);
+    await mode({overlayGranted:false,compareRecords:undefined});
     assert.equal(await page.locator('#new-task').count(),0);
     assert.equal(await page.locator('[data-native="compare"]').count(),1);
+    await mode({overlayGranted:false});
+    await assertCommand('overlay');
+    await openCartView('permissions');
+    await noOverflow();await shot('cart-permissions');
+    await androidBack();
     await mode({compareState:'chat'});
-    assert.equal(await page.locator('[data-native="compare-pause"]').count(),1);
-    await mode({compareState:'ready'});
-    assert.equal(await page.locator('.compare-command').count(),2);
+    await assertCommand('pause');
+    await mode({});
+    assert.equal(await page.locator('.dp-store').count(),2);
+    for(const command of ['taobao','jd','tmall']) await assertCommand(command);
     assert.equal(await page.getByText('查优惠').count(),0);
-    await noOverflow();
-    const steps=await page.locator('.compare-start ol').innerText();
+    await noOverflow();await shot('cart-first');
+    await openCartView('guide');
+    const steps=await page.locator('.dp-scroll').innerText();
     assert.match(steps,/自动去另一家搜同款/);
     assert.match(steps,/本次加购、勾选目标商品/);
     assert.doesNotMatch(steps,/各放好|DP 不加购/);
+    await androidBack();
     await mode({compareState:'running'});
-    assert.match(await page.locator('.compare-status').innerText(),/悬浮球或进度条/);
-    await mode({compareState:'ready'});
+    assert.match(await page.locator('.dp-status').innerText(),/悬浮球或进度条/);
+    await mode({});
     await page.locator('[data-action="open-legacy"]').click();
     assert.equal(await page.locator('#new-task').count(),1);
     await page.locator('[data-action="compare-home"]').click();
     assert.equal(await page.locator('#new-task').count(),0);
+  });
+  await check('native comparison records, task controls and archive, restore and delete stay bound to the displayed id',async()=>{
+    await mode({compareRecords});
+    await noOverflow();await shot('cart-home');
+    await openCartView('drawer');
+    assert.equal(await page.locator('#dp .dp-content[inert]').count(),1);
+    await shot('cart-drawer');await androidBack();
+    await openCartView('records');
+    await noOverflow();await shot('cart-records');
+    assert.equal(await page.locator('.dp-tile').count(),1);
+    await openCartView('options:'+row.id);await assertCommand('archive',row.id);await androidBack();
+    await openCartView('archived');
+    await openCartView('options:'+archived.id);await assertCommand('unarchive',archived.id);
+    assert.equal(await page.locator('[data-native="compare-delete"]').count(),0);
+    await openCartView('delete');await assertCommand('delete',archived.id);await androidBack();
+    await openCartView('home');
+    await mode({compareRecords,compareCurrent:current,compareState:'running'});
+    await openCartView('task');
+    await noOverflow();await shot('cart-task');
+    await assertCommand('resume',current.id);
+    await openCartView('stop:'+current.id);await assertCommand('stop',current.id);await androidBack();
+    await mode({compareRecords,compareCurrent:{...current,status:'running'},compareState:'running'});
+    await assertCommand('pause',current.id);
+    await mode({compareRecords:[{...row,id:current.id},...compareRecords]});
+    await assertCommand('repeat',current.id);
+    await openCartView('records');await openCartView('home');
+  });
+  await check('native route can open a real result from chat, with price evidence, platform links and narrow-screen navigation',async()=>{
+    await page.locator('[data-action="open-legacy"]').click();
+    await mode({compareRecords,compareRoute:'result:'+row.id});
+    assert.equal(await page.locator('#dp h2').innerText(),row.summary);
+    await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
+    for(const side of ['source','target']) {
+      await openCartView('snapshot:'+side);await assertCommand(side,row.id);
+      await noOverflow();await shot('cart-snapshot-'+side);await androidBack();
+    }
+    await openCartView('process');
+    assert.match(await page.locator('#dp .dp-policy').innerText(),/淘宝 ¥6,999 · 京东 ¥6,799/);
+    await noOverflow();await shot('cart-process');await androidBack();
+    await resize(320,640);await noOverflow();await shot('cart-result320');
+    await mode({compareRecords,compareRoute:'records'});
+    await openCartView('me');await noOverflow();await shot('cart-me320');
+    await openCartView('home');await noOverflow();await shot('cart-home320');
+    await resize(390);await mode({});
     await page.evaluate(()=>{__qa.state.native=null;__qa.render(true)});
   });
   await check('home preserves the three shopping steps',async()=>assert.equal(await page.locator('.flow-item').count(),3));
