@@ -116,7 +116,9 @@ try{
     await assertCommand('pause');
     await mode({});
     assert.equal(await page.locator('.dp-store').count(),2);
-    for(const command of ['taobao','jd','tmall']) await assertCommand(command);
+    for(const command of ['taobao','jd']) await assertCommand(command);
+    assert.equal(await page.locator('[data-native="compare-tmall"]').count(),0);
+    assert.equal(await page.locator('.dp-tag,.dp-wordmark img').evaluateAll(imgs=>imgs.length===2 && imgs.every(i=>i.naturalWidth>0)),true);
     assert.equal(await page.getByText('查优惠').count(),0);
     await noOverflow();await shot('cart-first');
     await openCartView('guide');

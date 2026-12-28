@@ -16,6 +16,19 @@ function controller(overrides={}) {
   ui.accept({...base,...overrides});
   return ui;
 }
+test('one Taobao entry includes Tmall and only the latest three unarchived results are shown',()=>{
+  const rows=[0,1,2,3,4].map(i=>({...result,id:String(i).repeat(32),updated:i+1,archived:i===4}));
+  const ui=controller({compareRecords:rows});
+  const html=ui.render();
+  assert.equal((html.match(/class="dp-store"/g)||[]).length,2);
+  assert.match(html,/打开淘宝（含天猫）/);
+  assert.doesNotMatch(html,/compare-tmall|从天猫购物车发起/);
+  assert.deepEqual([...html.matchAll(/data-dest="result:([a-f0-9]+)"/g)].map(m=>m[1]),[3,2,1].map(i=>rows[i].id));
+  ui.action('records');
+  assert.match(ui.render(),/淘宝/);
+  assert.doesNotMatch(ui.render(),/天猫|site tm/);
+});
+
 function details(row) {
   return controller({compareRecords:[row],compareRoute:'result:'+row.id}).render();
 }
@@ -109,7 +122,7 @@ test('active tasks keep ownership of resume and stop, with a special handoff aft
   ui.action('result:'+id);
   assert.doesNotMatch(ui.render(),/compare-repeat/);
   ui.action('task');
-  assert.match(ui.render(),/去天猫核对/);
+  assert.match(ui.render(),/去淘宝核对/);
   assert.doesNotMatch(ui.render(),/继续比价|compare-stop/);
   ui.action('stop:'+id);
   assert.doesNotMatch(ui.render(),/compare-stop/);

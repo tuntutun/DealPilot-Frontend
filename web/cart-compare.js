@@ -5,8 +5,8 @@
 })(typeof globalThis === 'object' ? globalThis : this, function() {
   'use strict';
 
-  const sites = {tb:'淘宝', jd:'京东', tm:'天猫'};
-  const storeLink = {tb:'compare-taobao',jd:'compare-jd',tm:'compare-tmall'};
+  const sites = {tb:'淘宝', jd:'京东', tm:'淘宝'};
+  const storeLink = {tb:'compare-taobao',jd:'compare-jd'};
   const statuses = {running:'比价中',paused:'已暂停',interrupted:'待恢复',done:'已完成',
     partial:'部分结果',failed:'未完成',stopped:'已结束'};
   const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
@@ -43,10 +43,10 @@
   const specText = (item,unit) => [...list(item?.specs),quantity(item?.qty,unit)].filter(Boolean).join(' · ');
   const name = h => h.name || (h.legacy ? '旧版记录 · 尚未识别商品' : h.step===0 ? '待确认商品' : '型号待确认');
   const icon = (n,size=18,cls='') => `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/cart-icons.svg#${n}"/></svg>`;
-  const logo = (p,small=false) => `<span class="site ${p} ${small?'small':''}" aria-hidden="true">${({tb:'淘',jd:'JD',tm:'猫'})[p]}</span>`;
+  const logo = (p,small=false) => `<span class="site ${p==='jd'?'jd':'tb'} ${small?'small':''}" aria-hidden="true">${({tb:'淘',jd:'JD',tm:'淘'})[p]}</span>`;
   const direction = h => `<span class="route">${logo(h.source,true)}${sites[h.source]}${icon('ArrowRight',14)}${h.target?logo(h.target,true)+sites[h.target]:"平台未记录"}</span>`;
   const artwork = p => `<span class="dp-mini-art" aria-hidden="true">${icon('Package',31)}${logo(p,true)}</span>`;
-  const brand = '<img src="/assets/dealpilot-app-icon.svg" alt="">';
+  const brand = '<img src="/assets/cobalt-bag.svg" alt="">';
   const chevron = icon('ChevronRight',16,'dp-next');
   const spread = '<span class="spread"></span>';
   const button = (destination,label,cls='',attrs='') => `<button type="button" class="${cls}" data-action="cart-view" data-dest="${destination}" ${attrs}>${label}</button>`;
@@ -83,7 +83,7 @@
     const liveTile = h => button('task',`${artwork(h.source)}<span class="dp-capt"><b>${statuses[h.status]} · ${esc(name(h))}</b><small>${esc(h.reason||h.progress)}</small><span class="dp-difference">查看当前任务</span></span>${chevron}`,'dp-tile dp-live');
 
     function launch() {
-      let title, body, actions, tmall='';
+      let title, body, actions;
       if(current) {
         title='当前有一单比价';
         body=esc(current.reason||current.progress||statuses[current.status]);
@@ -94,42 +94,43 @@
         body=copy;
         actions=native(command,label,'dp-dark');
       } else if(canOpen()) {
-        title='悬浮球已开启';
-        body='打开购物车，只勾选要比的一行。';
-        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p,true)+'打开'+sites[p],'dp-store')).join('');
-        if(supportsHistory()) tmall=native(storeLink.tm,'从天猫购物车发起'+icon('ChevronRight',13),'dp-tmall');
+        title='购物车比价';
+        body='选一件，看哪边更便宜。';
+        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'</b>'+chevron,'dp-store','',
+          'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
         title=stateHint();
         body=n.compareState==='chat'?'先暂停对话任务，保留进度后即可比价。':n.compareState==='running'?'请在悬浮球或进度条查看当前任务。':'请等手机就绪后再打开购物车。';
         actions=n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):'';
       }
-      return `<section class="dp-launch"><div class="dp-status" role="status">
-        ${button(current?'task':'permissions',current?.status==='paused'?'暂停':'比价','dp-orb',current?'aria-label="查看当前任务"':'aria-label="查看悬浮比价设置"')}
-        <div><b>${title}</b><p>${body}</p></div></div>${n.compareNotice?'<p class="dp-notice">'+esc(n.compareNotice)+'</p>':''}
-        ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}${tmall}</section>`;
+      return `<section class="dp-launch ${canOpen()?'is-ready':''}">
+        <span class="dp-arc"></span><img class="dp-tag" src="/assets/cobalt-tag.svg" alt="">
+        <div class="dp-status" role="status"><h2>${title}</h2><p>${body}</p></div>
+        ${button('guide','怎么比价'+chevron,'dp-how')}
+        ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}
+        ${n.compareNotice?'<p class="dp-notice">'+esc(n.compareNotice)+'</p>':''}</section>`;
     }
     function home() {
-      const active=rows.filter(h=>!h.archived);
-      const recent=active.find(h=>hasPrice(h.first)||hasPrice(h.second))||active[0];
-      const steps=[['ShoppingCart','勾选商品'],['ScanSearch','自动找同款'],['ReceiptText','核对合计']];
-      return `<div class="dp-top">${button('drawer',brand+'<strong>DealPilot</strong>','dp-wordmark','aria-label="打开任务侧栏"')}${spread}${button('permissions',icon('Settings',17)+'设置','dp-settings')}</div>
+      const recent=rows.filter(h=>!h.archived).slice(0,3);
+      const status=ready()?'悬浮球已开启':'悬浮球待设置';
+      return `<div class="dp-top">${button('drawer',brand+'<strong>DealPilot</strong>','dp-wordmark','aria-label="打开任务侧栏"')}${spread}
+        ${button('permissions',`<i class="dp-dot ${ready()?'on':''}"></i>${status}${icon('Settings',16)}`,'dp-settings')}</div>
         <div class="dp-scroll dp-home">
-        <div class="dp-hero"><h2>购物车比价</h2><p>按你选的规格，去另一家找同款。</p></div>
         ${launch()}
-        <div class="dp-section-bar"><h3>怎么比价</h3>${button('guide','查看步骤'+chevron)}</div>
-        <div class="dp-steps">${steps.map(([ic,label],i)=>button('guide:'+i,`<span>${icon(ic,21)}</span>${label}`,'dp-tip')).join(icon('ChevronRight',14))}</div>
+        <button type="button" class="dp-ask" data-action="open-legacy">
+          <svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3 2.4 7.5L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.5ZM19 1v6m-3-3h6M3 18v4m-2-2h4"/></svg>
+          输入商品名或链接，帮你选购${spread}${icon('ArrowRight',18)}</button>
         <div class="dp-section-bar"><h3>最近比价</h3>${button('records','全部记录'+chevron)}</div>
-        ${recent?tile(recent,true):'<div class="dp-none dp-first">完成比价后可在这里回看。</div>'}
-        ${chat('输入商品名或链接，查看价格与优惠')}
+        ${recent.map(h=>tile(h,true)).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+'完成比价后可在这里回看。</div>'}
         </div>${tabs('home')}`;
     }
 
     function guide() {
-      const info=[['从一边购物车开始','只勾选要比的一行商品，点悬浮球，选择「标品比价」。DP 会打开这行的灰色规格箭头，记下颜色、版本和件数。'],
-        ['自动去另一家搜同款','对照商品名和已选规格找同款，先检查购物车。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
-        ['再核一次购物车','打开另一边的灰色箭头，确认商品和件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
+      const info=[['从一边购物车开始','只勾选要比的一行商品，点悬浮球，选择「标品比价」。DP 会读取这行的规格和数量。'],
+        ['自动去另一家搜同款','先查另一边的购物车，找不到再搜商品。进入详情后点「加入购物车」打开规格面板，逐屏核对已选项。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
+        ['再核一次购物车','核对目标商品、规格和购物车显示的件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
       return `${bar('使用指南')}<div class="dp-scroll">
-        <h2>只需准备一边购物车</h2><p class="dp-copy">淘宝、天猫和京东之间双向查价。</p>
+        <h2>只需准备一边购物车</h2><p class="dp-copy">淘宝（含天猫）和京东可以双向比价。</p>
         ${info.map(([title,copy],i)=>`<div class="dp-guide-step ${i===guideIndex?'selected':''}"><i>${i+1}</i><div><b>${title}</b><p>${copy}</p></div></div>`).join('')}
         <p class="dp-disclosure">${icon('ShieldCheck',17)}标品比价不领券、不下单、不付款。</p>
         </div><div class="dp-footer">${current?button('task','查看当前任务','dp-dark'):!ready()?button('permissions','去开启权限','dp-dark'):button('home','返回首页选择平台','dp-dark')}</div>`;
