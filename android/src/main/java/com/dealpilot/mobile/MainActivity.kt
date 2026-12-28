@@ -86,10 +86,13 @@ class MainActivity : Activity() {
             ?: NativeActionPolicy.taskId(savedInstanceState?.getString("pendingTaskId"))
         savedWebState = savedInstanceState?.getBundle("workbenchState")
         window.setDecorFitsSystemWindows(false)
-        window.statusBarColor = 0xFFFFFFFF.toInt()
-        window.navigationBarColor = 0xFFFFFFFF.toInt()
+        val surface = 0xFF11151D.toInt()
+        val sea = 0xFF102D50.toInt()
+        val gold = 0xFFFFCC52.toInt()
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
         window.isNavigationBarContrastEnforced = false
-        val root = FrameLayout(this).apply { setBackgroundColor(0xFFFFFFFF.toInt()) }
+        val root = FrameLayout(this).apply { setBackgroundColor(surface) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
             val keyboard = insets.getInsets(WindowInsets.Type.ime())
@@ -100,7 +103,7 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         web = WebView(this).apply {
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(surface)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -191,22 +194,22 @@ class MainActivity : Activity() {
         startup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setPadding(28.dp(), 24.dp(), 28.dp(), 24.dp())
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(surface)
         }
         startup.addView(TextView(this).apply {
-            text = "DealPilot"; textSize = 28f; setTextColor(0xFF202020.toInt())
+            text = "DealPilot"; textSize = 28f; setTextColor(gold)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         startupState = TextView(this).apply {
             text = "正在准备你的购物助手…"; textSize = 15f
-            setTextColor(0xFF626262.toInt()); gravity = Gravity.CENTER
+            setTextColor(0xFFBBBFC9.toInt()); gravity = Gravity.CENTER
             setPadding(0, 18.dp(), 0, 24.dp())
         }.also { startup.addView(it) }
         startupActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fun recoveryButton(label: String, action: () -> Unit) = Button(this).apply {
             text = label; textSize = 15f; isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            background = GradientDrawable().apply { setColor(0xFF202020.toInt()); cornerRadius = 10.dp().toFloat() }
+            setTextColor(sea)
+            background = GradientDrawable().apply { setColor(gold); cornerRadius = 10.dp().toFloat() }
             setOnClickListener { action() }
         }
         startupActions.addView(recoveryButton("重新连接") { loadWorkbench() }, LinearLayout.LayoutParams(-1, 52.dp()).apply { bottomMargin = 12.dp() })
@@ -219,7 +222,7 @@ class MainActivity : Activity() {
         root.post {
             if (!isDestroyed && root.isAttachedToWindow) {
                 root.windowInsetsController?.setSystemBarsAppearance(
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    0,
                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 )
                 root.requestApplyInsets()
