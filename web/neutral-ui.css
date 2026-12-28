@@ -200,11 +200,15 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .home-header .compare-switch{margin-left:auto}
 
 /* The existing chat, native launch actions and keyboard layout share the comparison palette. */
-.unified-chat-page{--accent:#244fdf;--ink:#131e36;--line:#e6ebf2;--muted:#586986}
-.unified-chat-page .dp-menu-button{background:#edf3ff}
-.unified-chat-page .compare-switch,.unified-chat-page .flow-icon{color:var(--accent)}
-.unified-chat-page:not(.input-mode) .home-flow{padding:22px 17px;gap:20px;background:#f5f8ff;border-radius:20px}
+.unified-chat-page{--accent:#ffcc52;--ink:#fafafb;--line:#32363f;--muted:#bbbfc9;--paper:#11151d;background:var(--paper);color:var(--ink)}
+.unified-chat-page :is(.home-header,.home-dock,.home-welcome,.home-dock-inner){background:var(--paper);color:var(--ink)}
+.unified-chat-page .dp-menu-button{background:#102d50;color:var(--accent)}
+.unified-chat-page :is(.compare-switch,.flow-icon,.dp-monogram){color:var(--accent)}
+.unified-chat-page:not(.input-mode) .home-flow{padding:22px 17px;gap:20px;background:#20232b;border-radius:20px}
 .unified-chat-page .home-flow:before,.unified-chat-page .flow-item:before{display:none}
-.unified-chat-page .home-input-card{background:#f5f7fb}
-.unified-chat-page .home-input-card:focus-within{border-color:#9cb6ff;box-shadow:0 0 0 3px #244fdf0c}
-.unified-chat-page .home-send:not(:disabled),.unified-chat-page .primary,.unified-chat-page .chat-manual{background:var(--accent);color:white}
+.unified-chat-page :is(.home-tagline,.flow-item p,.home-add-button){color:var(--muted)}
+.unified-chat-page :is(.home-wordmark,.home-welcome h1,.flow-item strong,.home-input-card textarea){color:var(--ink)}
+.unified-chat-page .home-input-card{background:#20232b}
+.unified-chat-page .home-input-card textarea::placeholder{color:var(--muted)}
+.unified-chat-page .home-input-card:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px #ffcc5214}
+.unified-chat-page .home-send:not(:disabled),.unified-chat-page .primary,.unified-chat-page .chat-manual{background:var(--accent);color:#102d50}

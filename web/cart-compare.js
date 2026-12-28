@@ -104,7 +104,7 @@
         actions=native(command,label,'dp-dark');
       } else if(canOpen()) {
         title='购物车比价';
-        body='选一件，看哪边更便宜。';
+        body='购物车勾选一行，点悬浮球比价。';
         actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'</b>'+chevron,'dp-store','',
           'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
@@ -135,8 +135,8 @@
     }
 
     function guide() {
-      const info=[['从一边购物车开始','只勾选要比的一行商品，点悬浮球，选择「标品比价」。DP 会读取这行的规格和数量。'],
-        ['自动去另一家搜同款','确认原商品后，去另一边搜同款。进入详情后点「加入购物车」打开规格面板，逐屏核对已选项。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
+      const info=[['从一边购物车开始','只勾选一行商品，点悬浮球里的「开始比价」。DP 会读取这行的规格、数量和合计。'],
+        ['自动去另一家搜同款','先找同款，默认也比近似款。核对商品和规格后，按需自动加购，只勾选目标行。加购商品会留在购物车。'],
         ['再核一次购物车','加购前复核已选项。已在购物车的商品不重复加购，再核对商品、规格和购物车显示的件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
       return `${bar('使用指南')}<div class="dp-scroll">
         <h2>只需准备一边购物车</h2><p class="dp-copy">淘宝（含天猫）和京东可以双向比价。</p>
@@ -171,13 +171,13 @@
         ${row('accessibility','屏幕辅助','识别已选商品，自动搜索和核价','ScanEye',n.accessibilityConnected)}
         ${row(overlayCommand(),'上层显示','切换购物 App 后仍可查看进度','Layers',n.overlayGranted)}
         ${row('compare','悬浮比价','显示可拖动的比价球','CircleDot',n.compareEnabled,true)}
-        <div class="dp-policy"><b>仅对本次比价生效</b><p>自动加购与勾选默认关闭，每次开始前分别选择。暂停时停止自动操作。</p></div>
+        <div class="dp-policy"><b>仅对本次比价生效</b><p>点「开始比价」后，同款和近似款都可自动加购。DP 只勾选目标行，暂停即停止自动操作。</p></div>
         <p class="dp-caption">${esc(n.compareNotice||'屏幕辅助和上层显示权限可在系统设置中管理。')}</p>
         </div><div class="dp-footer">${ready()?button('back','返回','dp-dark'):native(command,label,'dp-dark')}</div>`;
     }
     function privacy() {
       const sections=[['屏幕读取','比价会读取购物页面。商品行、搜索结果和规格面板的局部图会发给模型，用于识别商品和已选规格。'],
-        ['加购和勾选','这两项操作每次默认关闭。已经加购的商品会留在购物车里，结束任务或删除记录都不会撤销加购。'],
+        ['加购和勾选','开始比价后默认允许加购同款或近似款，只勾选目标行。商品会保留在购物车，结束任务或删除记录不会撤销加购。'],
         ['比价记录','这里展示本机的商品、规格、合计、核价时间和操作过程。归档可恢复到列表，不会自动继续操作。'],
         ['对话选购','对话选购有单独的任务列表。你可以进入对话选购，在左上角查看和管理记录。']];
       return `${bar('记录与隐私')}<div class="dp-scroll dp-privacy"><h2>你能决定每次操作</h2>
@@ -234,14 +234,17 @@
       const again=h.legacy?button('home','返回比价首页','dp-dark'):current?button('task','返回当前任务','dp-dark'):!ready()?button('permissions','去开启权限','dp-dark'):
         canOpen()?operation(h,'repeat',h.modelKnown && list(h.specs).length?'按此规格再比':'重新确认规格'):button('home','返回比价首页','dp-dark');
       const explanation=h.detail||h.reason;
+      const amount=saving(h);
       return `${bar('比价详情',more(h))}<div class="dp-scroll dp-result">
+        <section class="dp-result-head">
         <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
-        ${saving(h)}
-        <h2>${esc(verdict(h))}</h2>
+        ${amount || '<h2>'+esc(verdict(h))+'</h2>'}
+        </section>
+        ${amount?'<h2 class="dp-verified">'+esc(verdict(h))+'</h2>':''}
         ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
         ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
         ${summary(h)}
-        ${card(h.first,'source')}${card(h.second,'target')}
+        ${lower==='target'?card(h.second,'target')+card(h.first,'source'):card(h.first,'source')+card(h.second,'target')}
         ${stale?'<p class="dp-stale">已超过 10 分钟，建议再核一次价格。</p>':''}
         ${link('process','核价依据与过程',esc(h.effect||'查看操作记录'),'ListChecks')}
         </div><div class="dp-footer">${button('records','全部记录','dp-light')}${again}</div>`;
