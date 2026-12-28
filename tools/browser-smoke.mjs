@@ -124,7 +124,9 @@ try{
     await openCartView('guide');
     const steps=await page.locator('.dp-scroll').innerText();
     assert.match(steps,/自动去另一家搜同款/);
-    assert.match(steps,/本次加购、勾选目标商品/);
+    assert.match(steps,/默认也比近似款/);
+    assert.match(steps,/按需自动加购，只勾选目标行/);
+    assert.doesNotMatch(steps,/默认关闭|分别授权|确认原商品后/);
     assert.doesNotMatch(steps,/各放好|DP 不加购/);
     await androidBack();
     await mode({compareState:'running'});
@@ -168,6 +170,8 @@ try{
     await mode({compareRecords,compareRoute:'result:'+row.id});
     assert.equal(await page.locator('#dp h2').innerText(),row.summary);
     assert.equal(await page.locator('.dp-saving small').innerText(),'京东便宜');
+    assert.equal(await page.locator('.dp-result-head').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(16, 45, 80)');
+    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 204, 82)');
     await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
     for(const side of ['source','target']) {
       await openCartView('snapshot:'+side);await assertCommand(side,row.id);
