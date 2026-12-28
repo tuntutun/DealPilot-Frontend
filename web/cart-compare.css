@@ -145,6 +145,13 @@
 .dp-record .dp-age{max-width:58px;text-align:right}
 .dp-hintline{font-size:12px;color:var(--text);gap:6px;margin:2px 0 12px}
 #dp .dp-result h2{font-size:27px;font-weight:650;color:var(--blue)}
+.dp-saving{display:flex;flex-direction:column;align-items:end;max-width:34%;font-variant-numeric:tabular-nums}
+.dp-saving small{color:#57637c;font-weight:500;font-size:12px}
+.dp-saving strong{color:var(--blue);font-size:19px;line-height:1.2;letter-spacing:-.4px}
+.dp-result .dp-saving{max-width:none;align-items:start;margin:20px 0 12px}
+.dp-result .dp-saving small{color:#131e36;font-size:21px;font-weight:650}
+.dp-result .dp-saving strong{font-size:clamp(36px,14cqw,60px);letter-spacing:-1.8px}
+#dp .dp-saving+h2{font-size:14px;letter-spacing:0;background:var(--wash);border-radius:12px;padding:10px 13px}
 .dp-summary{margin:18px 0;gap:12px}
 .dp-summary b{font-size:15px}
 .dp-summary p{font-size:13px;margin-top:4px}

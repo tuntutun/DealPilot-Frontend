@@ -29,6 +29,15 @@ test('one Taobao entry includes Tmall and only the latest three unarchived resul
   assert.doesNotMatch(ui.render(),/天猫|site tm/);
 });
 
+test('a highlighted saving requires the native exact result, both prices and matching cart counts',()=>{
+  const exact={...result,savingCents:360};
+  assert.match(details(exact),/淘宝便宜<\/small><strong>¥3.60/);
+  const style={...exact,modelKnown:false,styleConfirmed:true};
+  assert.match(details(style),/dp-saving/);
+  for(const row of [{...style,exact:false},result,{...exact,exact:false},{...exact,qty:2},{...exact,second:null},{...exact,modelKnown:false}])
+    assert.doesNotMatch(details(row),/dp-saving/);
+});
+
 function details(row) {
   return controller({compareRecords:[row],compareRoute:'result:'+row.id}).render();
 }

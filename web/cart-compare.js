@@ -19,7 +19,8 @@
   const list = items => Array.isArray(items) ? items : [];
   const validCount = n => Number.isSafeInteger(n) && n>0;
   const hasPrice = q => validCount(q?.cents);
-  const comparable = h => !h.legacy && h.status==='done' && h.exact===true && h.modelKnown===true && hasPrice(h.first) &&
+  const comparable = h => !h.legacy && h.status==='done' && h.exact===true &&
+    (h.modelKnown===true || (h.modelKnown===false && h.styleConfirmed===true)) && hasPrice(h.first) &&
     hasPrice(h.second) && validCount(h.qty) && h.first.qty===h.qty && h.second.qty===h.qty;
   const money = n => validCount(n)
     ? '¥'+(n/100).toLocaleString('en-US',{minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}) : '待核实';
@@ -38,6 +39,11 @@
     if (hasPrice(h.first) && hasPrice(h.second)) return '仅列合计，暂不算差价';
     if (hasPrice(h.first) || hasPrice(h.second)) return '已核实'+sites[hasPrice(h.first)?h.source:h.target]+'合计';
     return h.status==='stopped'?'比价已结束':'未能核实价格';
+  }
+  function saving(h) {
+    if(!comparable(h) || !h.summary || !validCount(h.savingCents) || h.first.cents===h.second.cents) return '';
+    const platform=sites[h.first.cents<h.second.cents?h.source:h.target];
+    return `<span class="dp-saving"><small>${platform}便宜</small><strong>${money(h.savingCents)}</strong></span>`;
   }
   const quantity = (q,unit) => validCount(q) ? q+' '+(unit||'件') : '';
   const specText = (item,unit) => [...list(item?.specs),quantity(item?.qty,unit)].filter(Boolean).join(' · ');
@@ -77,6 +83,9 @@
     const stateHint = () => ({chat:'对话任务正在占用手机',queued:'有任务正在排队',running:'比价任务进行中'})[n.compareState]||'正在连接手机';
     const summary = h => `<div class="dp-summary">${artwork(h.source)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>`;
     function tile(h,mini=false) {
+      const saved=mini?saving(h):'';
+      if(saved) return button('result:'+h.id,`${artwork(h.source)}<span class="dp-capt"><b>${esc(name(h))}</b>
+        <small>${esc(specText(h,h.unit))}</small></span>${saved}`,'dp-tile dp-tile-home');
       return button('result:'+h.id,`${artwork(h.source)}<span class="dp-capt"><b>${esc(name(h))}</b><small>${esc(specText(h,h.unit)||statuses[h.status])}</small><span class="dp-difference">${esc(verdict(h))}</span></span>
         <span class="dp-age">${when(h.updated||h.started)}${chevron}</span>`,'dp-tile'+(mini?' dp-tile-home':''));
     }
@@ -127,8 +136,8 @@
 
     function guide() {
       const info=[['从一边购物车开始','只勾选要比的一行商品，点悬浮球，选择「标品比价」。DP 会读取这行的规格和数量。'],
-        ['自动去另一家搜同款','先查另一边的购物车，找不到再搜商品。进入详情后点「加入购物车」打开规格面板，逐屏核对已选项。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
-        ['再核一次购物车','核对目标商品、规格和购物车显示的件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
+        ['自动去另一家搜同款','确认原商品后，去另一边搜同款。进入详情后点「加入购物车」打开规格面板，逐屏核对已选项。你可以分别授权本次加购、勾选目标商品。关闭时由你操作。'],
+        ['再核一次购物车','加购前复核已选项。已在购物车的商品不重复加购，再核对商品、规格和购物车显示的件数。只比较连续两次读数一致的合计。近似款列出差异，价格未核实时不算差价。']];
       return `${bar('使用指南')}<div class="dp-scroll">
         <h2>只需准备一边购物车</h2><p class="dp-copy">淘宝（含天猫）和京东可以双向比价。</p>
         ${info.map(([title,copy],i)=>`<div class="dp-guide-step ${i===guideIndex?'selected':''}"><i>${i+1}</i><div><b>${title}</b><p>${copy}</p></div></div>`).join('')}
@@ -187,7 +196,7 @@
         </div>${tabs('records')}`;
     }
     function task(h) {
-      const stages=['读取'+sites[h.source]+'购物车','在'+sites[h.target]+'查找同款','匹配规格和数量','复现原单','核对'+sites[h.target]+'合计'];
+      const stages=['读取'+sites[h.source]+'购物车','在'+sites[h.target]+'查找同款','打开加购面板，核对规格','复核已选项与加购状态','核对'+sites[h.target]+'合计'];
       const step=Number.isInteger(h.step) && h.step>=0 && h.step<stages.length ? h.step : 0;
       const running=h.status==='running';
       const blocked=['waiting','queued','chat'].includes(n.compareState);
@@ -227,6 +236,7 @@
       const explanation=h.detail||h.reason;
       return `${bar('比价详情',more(h))}<div class="dp-scroll dp-result">
         <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
+        ${saving(h)}
         <h2>${esc(verdict(h))}</h2>
         ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
         ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}

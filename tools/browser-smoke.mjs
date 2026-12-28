@@ -97,7 +97,7 @@ try{
   const quote={cents:699900,time:now,name:'无线降噪耳机',shop:'品牌自营旗舰店',specs:['白色','标准版'],qty:1};
   const current={id:'a'.repeat(32),started:now-300000,updated:now,source:'tb',target:'jd',status:'paused',step:1,
     name:quote.name,specs:quote.specs,qty:1,unit:'件',modelKnown:true,first:quote,progress:'正在京东搜索同款',reason:'已返回 DealPilot，自动操作已暂停。'};
-  const row={...current,id:'b'.repeat(32),status:'done',reason:'',step:4,exact:true,summary:'京东 1件 便宜200 元（约 2.86%）',effect:'已加购并勾选',calls:5,detail:'同款、同规格、同数量，均按购物车合计。',
+  const row={...current,id:'b'.repeat(32),status:'done',reason:'',step:4,exact:true,savingCents:20000,summary:'京东 1件 便宜200 元（约 2.86%）',effect:'已加购并勾选',calls:5,detail:'同款、同规格、同数量，均按购物车合计。',
     second:{...quote,cents:679900},events:[{time:now,site:'tb',kind:'模型识别',title:'读取已选规格',note:'白色 · 标准版'},
       {time:now,site:'jd',kind:'程序核价',title:'核对购物车合计',note:'连续两次合计一致'}]};
   const archived={...row,id:'c'.repeat(32),source:'jd',target:'tm',archived:true};
@@ -132,12 +132,14 @@ try{
     await mode({});
     await page.locator('[data-action="open-legacy"]').click();
     assert.equal(await page.locator('#new-task').count(),1);
+    await noOverflow();await shot('cart-chat');
     await page.locator('[data-action="compare-home"]').click();
     assert.equal(await page.locator('#new-task').count(),0);
   });
   await check('native comparison records, task controls and archive, restore and delete stay bound to the displayed id',async()=>{
     await mode({compareRecords});
     await noOverflow();await shot('cart-home');
+    assert.equal(await page.locator('.dp-saving strong').innerText(),'¥200');
     await openCartView('drawer');
     assert.equal(await page.locator('#dp .dp-content[inert]').count(),1);
     await shot('cart-drawer');await androidBack();
@@ -165,6 +167,7 @@ try{
     await page.locator('[data-action="open-legacy"]').click();
     await mode({compareRecords,compareRoute:'result:'+row.id});
     assert.equal(await page.locator('#dp h2').innerText(),row.summary);
+    assert.equal(await page.locator('.dp-saving small').innerText(),'京东便宜');
     await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
     for(const side of ['source','target']) {
       await openCartView('snapshot:'+side);await assertCommand(side,row.id);
@@ -247,7 +250,7 @@ try{
     assert.match(await page.locator('.platform-result[data-platform=JD]').textContent(),/6,?998/);
     assert.match(await page.locator('.platform-result[data-platform=TAOBAO_FAMILY]').textContent(),/7,?149/);
   });
-  const contrastResults=[],contrastWarnings=[];
+  const contrastResults=[];
   for(const width of [320,360,390,430]){
     await resize(width);
     for(const platform of ['JD','TAOBAO_FAMILY']){
@@ -260,7 +263,6 @@ try{
           const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
           const luminance=value=>rgb(value).map(linear).reduce((sum,n,i)=>sum+n*[0.2126,0.7152,0.0722][i],0);
           const style=getComputedStyle(button),rect=button.getBoundingClientRect();
-          // Keep observing the user-approved gradient without changing its UI.
           // Stop-color contrast is conservative: it is not a per-glyph pixel measurement.
           const stops=style.backgroundImage.match(/rgba?\([\d.,\s]+\)/g),backgrounds=stops?.length?stops:[style.backgroundColor];
           return {selected:button.getAttribute('aria-selected'),background:style.backgroundColor,image:style.backgroundImage,border:parseFloat(style.borderTopWidth),
@@ -277,13 +279,7 @@ try{
         for(const text of measured.texts)assert.equal(text.fits,true,`${text.class} must not clip`);
         contrastResults.push({width,platform,...measured});
         const lowContrast=measured.texts.filter(text=>text.ratio<4.5);
-        if(lowContrast.length){
-          const warning={width,platform,status:'unresolved',blocking:false,referenceUi:'12ce16c',minimumRatio:Math.min(...lowContrast.map(text=>text.ratio)),
-            reason:'User requested preserving the approved UI. Its existing low contrast is recorded, not fixed or passed.',
-            measurement:measured.contrastMeasurement,texts:lowContrast.map(text=>text.class)};
-          contrastWarnings.push(warning);
-          console.warn(`::warning title=Retained UI contrast::${width}px ${platform}: minimum contrast against gradient stop colors ${warning.minimumRatio.toFixed(2)}:1; known issue remains unresolved, excluded from this UI-preserving change. This is not a contrast pass.`);
-        }
+        assert.equal(lowContrast.length,0,'selected platform text must meet 4.5:1 contrast');
       });
       await check(`${width}px ${platform}: unselected stays white with dark text`,async()=>assert.equal(await page.evaluate(()=>{
         const s=getComputedStyle(document.querySelector('.platform-tabs [aria-selected=false]'));
@@ -308,10 +304,10 @@ try{
   await check('UI checks invoke no shopping or backend mutations',async()=>assert.deepEqual(writes,[]));
   await check('UI checks make no external requests',async()=>assert.deepEqual(externalRequests,[]));
   await check('no uncaught browser exception',async()=>assert.deepEqual(pageErrors,[]));
-  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:checks.length,checks,contrastResults,contrastWarnings,
-    contrastStatus:contrastWarnings.length?'known_warnings_unresolved':'no_stop_color_warning',
-    scope:'Synthetic frontend layout/function checks only; retained UI contrast warnings do not block. No model, live platform, OS clipboard permission or Android runtime.'},null,2));
-  console.log(`Browser layout/function checks passed: ${checks.length}; unresolved contrast warnings: ${contrastWarnings.length}`);
+  await writeFile(path.join(out,'checks.json'),JSON.stringify({passed:checks.length,checks,contrastResults,contrastWarnings:[],
+    contrastStatus:'no_stop_color_warning',
+    scope:'Synthetic frontend layout, interaction and platform tab contrast checks. No model, live platform, OS clipboard permission or Android runtime.'},null,2));
+  console.log(`Browser layout/function checks passed: ${checks.length}; checked platform cards: ${contrastResults.length}`);
 }catch(error){
   if(page)await shot('failure').catch(()=>{});
   await writeFile(path.join(out,'failure.json'),JSON.stringify({passed:checks.length,checks,error:String(error),writes,pageErrors,externalRequests},null,2));

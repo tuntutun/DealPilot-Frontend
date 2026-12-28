@@ -84,9 +84,7 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .platform-result[data-platform=JD]{--platform-price:#e2231a}
 .chat-task .platform-tabs{padding:0 0 12px;gap:10px;display:flex;background:none;border-bottom:1px solid var(--line)}
 .chat-task .platform-tabs button,.chat-task .platform-tabs button.active{flex:1;min-width:0;min-height:56px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;text-align:left;color:#202020;background:#fff;line-height:1.6;transition:opacity 140ms ease}
-.chat-task .platform-tabs button.active{background:linear-gradient(105deg,#555 0%,#555 35%,#fff 100%);color:#fff;border-color:transparent}
-.chat-task .platform-tabs button[data-platform=TAOBAO_FAMILY].active{background:linear-gradient(105deg,#ff5000 0%,#ff5000 35%,#fff 100%)}
-.chat-task .platform-tabs button[data-platform=JD].active{background:linear-gradient(105deg,#e2231a 0%,#e2231a 35%,#fff 100%)}
+.chat-task .platform-tabs button.active{background:#244fdf;color:white;border-color:transparent}
 .chat-task .platform-tabs button.active:after{display:none}
 .chat-task .platform-tabs button[aria-selected=false]{background:#fff;color:#202020;border-color:var(--line)}
 .chat-task .platform-result-content{padding:22px 0 24px}
@@ -191,7 +189,7 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 .offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition{border-top:0;padding-top:0;margin-top:2px}
 .offer-interpretation [data-ui-key="interpretation:restrictions"] .interpretation-condition:before{display:none}
 
-/* Approved compact Demo tabs and graphite App mark. Existing offer cards stay intact. */
+/* Compact platform tabs and app mark. Existing offer cards stay intact. */
 .home-header .dp-menu-button{background:none;box-shadow:none;border-radius:12px}
 .dp-app-mark{display:block;width:32px;height:32px}
 .chat-task .platform-tabs button,.chat-task .platform-tabs button.active{min-height:60px;padding:10px 12px}
@@ -200,3 +198,13 @@ body,.mobile-shell,.app,.page,.home-page,.home-dock{background:var(--paper);colo
 /* Native cart comparison. Keep the chat composer on its own screen. */
 .compare-switch{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;background:none;border:0;color:#46504c;font-size:14px;padding:0}
 .home-header .compare-switch{margin-left:auto}
+
+/* The existing chat, native launch actions and keyboard layout share the comparison palette. */
+.unified-chat-page{--accent:#244fdf;--ink:#131e36;--line:#e6ebf2;--muted:#586986}
+.unified-chat-page .dp-menu-button{background:#edf3ff}
+.unified-chat-page .compare-switch,.unified-chat-page .flow-icon{color:var(--accent)}
+.unified-chat-page:not(.input-mode) .home-flow{padding:22px 17px;gap:20px;background:#f5f8ff;border-radius:20px}
+.unified-chat-page .home-flow:before,.unified-chat-page .flow-item:before{display:none}
+.unified-chat-page .home-input-card{background:#f5f7fb}
+.unified-chat-page .home-input-card:focus-within{border-color:#9cb6ff;box-shadow:0 0 0 3px #244fdf0c}
+.unified-chat-page .home-send:not(:disabled),.unified-chat-page .primary,.unified-chat-page .chat-manual{background:var(--accent);color:white}
