@@ -52,7 +52,7 @@
   const logo = (p,small=false) => `<span class="site ${p==='jd'?'jd':'tb'} ${small?'small':''}" aria-hidden="true">${({tb:'淘',jd:'JD',tm:'淘'})[p]}</span>`;
   const direction = h => `<span class="route">${logo(h.source,true)}${sites[h.source]}${icon('ArrowRight',14)}${h.target?logo(h.target,true)+sites[h.target]:"平台未记录"}</span>`;
   const artwork = p => `<span class="dp-mini-art" aria-hidden="true">${icon('Package',31)}${logo(p,true)}</span>`;
-  const brand = '<img src="/assets/cobalt-bag.svg" alt="">';
+  const brand = '<img src="/assets/dew-bag.svg" alt="">';
   const chevron = icon('ChevronRight',16,'dp-next');
   const spread = '<span class="spread"></span>';
   const button = (destination,label,cls='',attrs='') => `<button type="button" class="${cls}" data-action="cart-view" data-dest="${destination}" ${attrs}>${label}</button>`;
@@ -104,8 +104,8 @@
         actions=native(command,label,'dp-dark');
       } else if(canOpen()) {
         title='购物车比价';
-        body='购物车勾选一行，点悬浮球比价。';
-        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'</b>'+chevron,'dp-store','',
+        body='勾选一行，点悬浮球比价。';
+        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'</b>'+(p==='tb'?'<small>含天猫</small>':'')+chevron,'dp-store','',
           'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
         title=stateHint();
@@ -113,7 +113,7 @@
         actions=n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):'';
       }
       return `<section class="dp-launch ${canOpen()?'is-ready':''}">
-        <span class="dp-arc"></span><img class="dp-tag" src="/assets/cobalt-tag.svg" alt="">
+        <span class="dp-arc"></span><img class="dp-tag" src="/assets/dew-tag.svg" alt="">
         <div class="dp-status" role="status"><h2>${title}</h2><p>${body}</p></div>
         ${button('guide','怎么比价'+chevron,'dp-how')}
         ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}
@@ -130,7 +130,7 @@
           <svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3 2.4 7.5L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.5ZM19 1v6m-3-3h6M3 18v4m-2-2h4"/></svg>
           输入商品名或链接，帮你选购${spread}${icon('ArrowRight',18)}</button>
         <div class="dp-section-bar"><h3>最近比价</h3>${button('records','全部记录'+chevron)}</div>
-        ${recent.map(h=>tile(h,true)).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+'完成比价后可在这里回看。</div>'}
+        <section class="dp-recent">${recent.map(h=>tile(h,true)).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+'完成比价后可在这里回看。</div>'}</section>
         </div>${tabs('home')}`;
     }
 
@@ -237,16 +237,20 @@
       const amount=saving(h);
       return `${bar('比价详情',more(h))}<div class="dp-scroll dp-result">
         <section class="dp-result-head">
-        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
+        <div class="dp-verdict${amount && money(h.savingCents).length>6?' dp-wide-price':''}">
         ${amount || '<h2>'+esc(verdict(h))+'</h2>'}
+        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
+        </div>
+        ${amount?'<img class="dp-reward" src="/assets/dew-tag.svg" alt="">':''}
         </section>
+        <section class="dp-result-info">
+        ${summary(h)}
         ${amount?'<h2 class="dp-verified">'+esc(verdict(h))+'</h2>':''}
         ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
         ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
-        ${summary(h)}
         ${lower==='target'?card(h.second,'target')+card(h.first,'source'):card(h.first,'source')+card(h.second,'target')}
         ${stale?'<p class="dp-stale">已超过 10 分钟，建议再核一次价格。</p>':''}
-        ${link('process','核价依据与过程',esc(h.effect||'查看操作记录'),'ListChecks')}
+        ${link('process','核价依据与过程',esc(h.effect||'查看操作记录'),'ListChecks')}</section>
         </div><div class="dp-footer">${button('records','全部记录','dp-light')}${again}</div>`;
     }
     function process(h) {

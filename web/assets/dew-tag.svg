@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 156">
+<defs>
+ <linearGradient id="d-face" x1=".12" x2=".88" y2="1">
+  <stop stop-color="#fffdf9"/><stop offset=".23" stop-color="#ffdcd1"/>
+  <stop offset=".55" stop-color="#ffb9a7"/><stop offset=".84" stop-color="#ff9986"/><stop offset="1" stop-color="#ffdfce"/>
+ </linearGradient>
+ <linearGradient id="d-edge" x2=".85" y2="1">
+  <stop stop-color="#ffded2"/><stop offset=".25" stop-color="#fb8978"/><stop offset=".64" stop-color="#f26d56"/><stop offset=".81" stop-color="#ffb4a2"/><stop offset="1" stop-color="#cf483b"/>
+ </linearGradient>
+ <linearGradient id="d-light" x1=".2" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset=".54" stop-color="#fff7ef" stop-opacity=".25"/><stop offset="1" stop-color="#fffbf4"/></linearGradient>
+ <linearGradient id="d-thread" x2="1" y2=".4"><stop stop-color="#df735c"/><stop offset=".18" stop-color="#fff"/><stop offset=".41" stop-color="#ffbbaa"/><stop offset=".72" stop-color="#fff8f1"/><stop offset="1" stop-color="#e9705d"/></linearGradient>
+ <radialGradient id="d-bead" cx=".36" cy=".29" r=".74"><stop stop-color="#fff"/><stop offset=".52" stop-color="#fff4ef"/><stop offset=".84" stop-color="#ffb6a5"/><stop offset="1" stop-color="#fff8ef"/></radialGradient>
+ <path id="d-ticket" d="M34 42Q34 33 42 27L66 7Q75 0 84 7L108 27Q116 33 116 42V111Q116 127 100 127H50Q34 127 34 111Z"/>
+ <g id="d-glyph" fill="none" stroke-linecap="round" stroke-width="7.5"><circle cx="61" cy="65" r="7.4"/><circle cx="89" cy="92" r="7.4"/><path d="M59 96L90 61"/></g>
+</defs>
+<circle fill="url(#d-bead)" cx="29" cy="51" r="8"/>
+<circle fill="url(#d-bead)" cx="139" cy="110" r="12"/>
+<circle fill="url(#d-bead)" cx="149" cy="84" r="4"/>
+<g transform="translate(8 12) rotate(29 75 73)">
+ <use href="#d-ticket" transform="translate(4.5 5)" fill="url(#d-edge)" stroke="#ea795f" stroke-width=".8"/>
+ <use href="#d-ticket" fill="url(#d-face)" stroke="url(#d-light)" stroke-width="2.3"/>
+ <path d="M38 83V43Q38 34 44 30L66 11Q75 5 82 10L111 34Q94 61 38 83" fill="url(#d-light)" opacity=".62"/>
+ <path d="M39 65V43Q39 35 44 32L65 14M52 123H98Q111 123 112 110" fill="none" stroke="#fffaf7" stroke-linecap="round" stroke-width="2.3" opacity=".8"/>
+ <circle cx="75" cy="26" r="9" fill="#dd7c68" stroke="#fff8f0" stroke-width="2"/>
+ <circle cx="76" cy="27" r="6.6" fill="#fff8ee"/>
+ <path d="M78 27C51 15 54-20 77-20C99-20 99 6 88 13" stroke="#ed856d" stroke-width="6.2" fill="none" stroke-linecap="round"/>
+ <path d="M78 26C51 14 54-21 77-21C99-21 99 5 88 12" stroke="url(#d-thread)" stroke-width="5.7" fill="none" stroke-linecap="round"/>
+ <g transform="rotate(-12 75 79)"><use href="#d-glyph" stroke="#fff6ed" y="2.5"/><use href="#d-glyph" stroke="#c93d33"/></g>
+</g>
+</svg>

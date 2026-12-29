@@ -86,9 +86,8 @@ class MainActivity : Activity() {
             ?: NativeActionPolicy.taskId(savedInstanceState?.getString("pendingTaskId"))
         savedWebState = savedInstanceState?.getBundle("workbenchState")
         window.setDecorFitsSystemWindows(false)
-        val surface = 0xFF11151D.toInt()
-        val sea = 0xFF102D50.toInt()
-        val gold = 0xFFFFCC52.toInt()
+        val surface = 0xFFFFF9F5.toInt()
+        val coral = 0xFFC93D33.toInt()
         window.statusBarColor = surface
         window.navigationBarColor = surface
         window.isNavigationBarContrastEnforced = false
@@ -197,19 +196,19 @@ class MainActivity : Activity() {
             setBackgroundColor(surface)
         }
         startup.addView(TextView(this).apply {
-            text = "DealPilot"; textSize = 28f; setTextColor(gold)
+            text = "DealPilot"; textSize = 28f; setTextColor(coral)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         startupState = TextView(this).apply {
             text = "正在准备你的购物助手…"; textSize = 15f
-            setTextColor(0xFFBBBFC9.toInt()); gravity = Gravity.CENTER
+            setTextColor(0xFF745F59.toInt()); gravity = Gravity.CENTER
             setPadding(0, 18.dp(), 0, 24.dp())
         }.also { startup.addView(it) }
         startupActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fun recoveryButton(label: String, action: () -> Unit) = Button(this).apply {
             text = label; textSize = 15f; isAllCaps = false
-            setTextColor(sea)
-            background = GradientDrawable().apply { setColor(gold); cornerRadius = 10.dp().toFloat() }
+            setTextColor(android.graphics.Color.WHITE)
+            background = GradientDrawable().apply { setColor(coral); cornerRadius = 10.dp().toFloat() }
             setOnClickListener { action() }
         }
         startupActions.addView(recoveryButton("重新连接") { loadWorkbench() }, LinearLayout.LayoutParams(-1, 52.dp()).apply { bottomMargin = 12.dp() })
@@ -221,10 +220,9 @@ class MainActivity : Activity() {
         // in Window.getInsetsController(). Wait for attachment and use the View API.
         root.post {
             if (!isDestroyed && root.isAttachedToWindow) {
-                root.windowInsetsController?.setSystemBarsAppearance(
-                    0,
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                )
+                val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                root.windowInsetsController?.setSystemBarsAppearance(lightBars, lightBars)
                 root.requestApplyInsets()
             }
         }

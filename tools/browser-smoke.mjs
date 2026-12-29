@@ -120,6 +120,8 @@ try{
     assert.equal(await page.locator('[data-native="compare-tmall"]').count(),0);
     assert.equal(await page.locator('.dp-tag,.dp-wordmark img').evaluateAll(imgs=>imgs.length===2 && imgs.every(i=>i.naturalWidth>0)),true);
     assert.equal(await page.getByText('查优惠').count(),0);
+    assert.equal(await page.locator('.dp-tag').getAttribute('src'),'/assets/dew-tag.svg');
+    assert.equal(await page.locator('.dp-nav .on').evaluate(el=>getComputedStyle(el).color),'rgb(201, 61, 51)');
     await noOverflow();await shot('cart-first');
     await openCartView('guide');
     const steps=await page.locator('.dp-scroll').innerText();
@@ -170,8 +172,8 @@ try{
     await mode({compareRecords,compareRoute:'result:'+row.id});
     assert.equal(await page.locator('#dp h2').innerText(),row.summary);
     assert.equal(await page.locator('.dp-saving small').innerText(),'京东便宜');
-    assert.equal(await page.locator('.dp-result-head').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(16, 45, 80)');
-    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 204, 82)');
+    assert.equal(await page.locator('#dp').evaluate(el=>getComputedStyle(el).color),'rgb(48, 35, 32)');
+    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(201, 61, 51)');
     await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
     for(const side of ['source','target']) {
       await openCartView('snapshot:'+side);await assertCommand(side,row.id);
@@ -181,6 +183,11 @@ try{
     assert.match(await page.locator('#dp .dp-policy').innerText(),/淘宝 ¥6,999 · 京东 ¥6,799/);
     await noOverflow();await shot('cart-process');await androidBack();
     await resize(320,640);await noOverflow();await shot('cart-result320');
+    await mode({compareRecords:[{...row,first:{...quote,cents:1914467},savingCents:1234567}],compareRoute:'result:'+row.id});
+    const price=page.locator('.dp-saving strong');
+    assert.equal(await price.innerText(),'¥12,345.67');
+    assert.ok(await price.evaluate(el=>el.clientHeight<parseFloat(getComputedStyle(el).lineHeight)*1.5));
+    await noOverflow();
     await mode({compareRecords,compareRoute:'records'});
     await openCartView('me');await noOverflow();await shot('cart-me320');
     await openCartView('home');await noOverflow();await shot('cart-home320');
