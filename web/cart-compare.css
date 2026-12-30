@@ -80,11 +80,8 @@
 .dp-light{background:var(--wash);color:var(--accent);box-shadow:none}
 .dp-store{min-width:0;gap:6px;background:#ffffffbd;color:var(--ink);min-height:54px;border:1px solid white;box-shadow:0 2px 8px #7739200d,0 0 0 1px #e6b6a62d}
 .dp-store small{font-size:11px;font-weight:400;color:var(--text);margin-left:-4px}
-.dp-ask{width:100%;min-height:56px;border-radius:17px;background:var(--soft);color:var(--text);font-size:14px;margin-top:14px;padding:8px 15px;gap:10px;white-space:normal;text-align:left}
-.dp-ask .ico:first-child{color:var(--accent)}
-.dp-ask .ico:last-child{transform:rotate(-45deg)}
 .dp-orb{display:grid;place-items:center;border-radius:50%;background:var(--accent);color:white;font-weight:630;box-shadow:0 0 0 6px var(--wash)}
-.dp-launch,.dp-ask,.dp-tile-home{animation:cart-appear .21s ease-out}
+.dp-launch,.dp-tile-home{animation:cart-appear .21s ease-out}
 @keyframes cart-appear{from{opacity:.65;transform:translateY(4px)}}
 .dp-section-bar{justify-content:space-between;margin:24px 0 5px;height:32px}
 .dp-section-bar button{color:var(--text);font-size:12.5px;gap:1px;min-height:32px}
@@ -94,7 +91,7 @@
 .dp-recent{padding:0 14px;border-radius:22px}
 .dp-tile-home{padding:13px 0;gap:10px}
 #dp .dp-tile-home .dp-mini-art{width:54px;height:54px;border-radius:13px;background:linear-gradient(135deg,#fffbf9,#fff3eb)}
-.dp-recent,.dp-ask,.dp-result-info,.dp-record-list,.dp-guide-step:not(.selected){background:var(--glass);box-shadow:var(--lift)}
+.dp-recent,.dp-result-info,.dp-record-list,.dp-guide-step:not(.selected){background:var(--glass);box-shadow:var(--lift)}
 .dp-footer,.dp-nav{background:#ffffffb8;box-shadow:0 -5px 18px #85432a08}
 .dp-record+.dp-record{border-top:1px solid var(--line)}
 .dp-tile-home+.dp-tile-home{border-top:1px solid var(--line)}
@@ -220,7 +217,6 @@
  .dp-tag{max-width:126px}
  .dp-section-bar{margin:15px 0 5px}
  .dp-nav{padding:6px 10px 8px}
- .dp-ask{min-height:48px;margin-top:10px}
  .dp-tile-home{padding:10px 0}
  .dp-how{margin:3px 0 6px 6px}
 }
@@ -241,7 +237,7 @@
  .dp-store{gap:4px;font-size:13px}
  .dp-store small{margin-left:-2px}
  .dp-recent{padding-inline:10px}
- .dp-ask,.dp-footer :is(button,a){font-size:13px}
+ .dp-footer :is(button,a){font-size:13px}
  .dp-tile,.dp-link{gap:8px}
  .dp-money em{font-size:10px}
  .dp-settings{gap:4px}
@@ -263,6 +259,6 @@
 @media(prefers-reduced-motion:no-preference){
  .dp-result-info,.dp-reward{animation:cart-appear .28s ease-out}
  #dp :is(button,a){transition:transform .15s ease-out,filter .15s ease-out}
- #dp :is(.dp-store,.dp-dark,.dp-light,.dp-ask):active{transform:scale(.975)}
+ #dp :is(.dp-store,.dp-dark,.dp-light):active{transform:scale(.975)}
 }
 @media(prefers-reduced-motion:reduce){#dp *{transition:none;animation:none}}

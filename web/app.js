@@ -9,7 +9,7 @@
   const blank = message => `<div class="compact-empty">${escape(message)}</div>`;
   const pathId = value => encodeURIComponent(String(value));
   const list = value => Array.isArray(value) ? value : [];
-  const labels = {new: '新建任务', live: '任务控制台', events: '事件与耗时', library: '经验库'};
+  const labels = {live: '任务控制台', events: '事件与耗时', library: '经验库'};
   const platforms = {AUTO: '自动判断', ANY: '全部平台', JD: '京东', TAOBAO_FAMILY: '淘宝 / 天猫', UNKNOWN: '待确认'};
   const phases = [['DEMAND', '理解需求'], ['SEARCH', '搜索'], ['CANDIDATES', '候选'], ['CHOOSE', '选款'], ['DETAIL', '详情'], ['DETAIL_OFFER', '优惠'], ['USER_CART', '人工加购'], ['CART', '核价'], ['PLATFORM_REVIEW', '本平台策略'], ['COMPARE', '报价汇总'], ['DONE', '完成']];
   const statusNames = {QUEUED: '排队中', RUNNING: '运行中', ACTIVE: '运行中', PAUSED: '已暂停', WAITING_HUMAN: '等待你操作', HUMAN_WAIT: '等待你操作', WAITING_USER: '等待你操作', NEEDS_HUMAN: '等待你操作', DONE: '已完成', COMPLETED: '已完成', PARTIAL: '部分完成', FAILED: '失败', ERROR: '错误', CANCELLED: '已取消', CANCELED: '已取消', IDLE: '空闲', READY: '就绪', SUCCESS: '成功', UNAVAILABLE: '不可用', MODEL_UNREACHABLE: '角色模型调用失败', MODEL_OUTPUT_INVALID: '模型返回格式异常', NOT_TESTED: '角色模型待验证'};
@@ -19,10 +19,10 @@
   const taskState = task => task.result?.result_kind === 'GUIDED_SHOPPING' && task.status === 'COMPLETED' && !hasCartQuote(task) ? '已结束 · 核价未完成' : statusNames[task.status] || task.status;
   const terminal = status => ['DONE', 'COMPLETED', 'PARTIAL', 'FAILED', 'ERROR', 'CANCELLED', 'CANCELED'].includes(String(status).toUpperCase());
   const state = {
-    view: 'new', tasks: [], task: null, taskId: null, taskToken: 0, roles: [], runtime: {}, archivedView: false, bulkArchiveBusy: false,
+    view: 'live', tasks: [], task: null, taskId: null, taskToken: 0, roles: [], runtime: {}, archivedView: false, bulkArchiveBusy: false,
     events: new Map(), taskEvents: [], filterTaskEvents: [], eventCursor: 0, eventId: null,
     experiences: [], experience: null, experienceId: null, versions: [], experienceToken: 0,
-    editing: null, revision: null, uploads: [], busyControls: new Set(), handoffNotes: new Map(), handoffQueries: new Map(), handoffUploads: new Map(),
+    editing: null, revision: null, busyControls: new Set(), handoffNotes: new Map(), handoffQueries: new Map(), handoffUploads: new Map(),
     handoffSignature: '', manualObservations: new Map(), stream: null, streamRetry: null,
     streamFailures: 0, streamConnected: false, refreshTimer: null, online: false, pendingLibraryRefresh: false,
   };
@@ -111,7 +111,7 @@
   }
 
   function showView(view, updateHash = true) {
-    if (!Object.prototype.hasOwnProperty.call(labels, view)) view = 'new';
+    if (!Object.prototype.hasOwnProperty.call(labels, view)) view = 'live';
     state.view = view;
     document.querySelectorAll('.view').forEach(node => node.classList.toggle('hidden', node.id !== `view-${view}`));
     document.querySelectorAll('.nav-item').forEach(node => {
@@ -225,28 +225,6 @@
     if (id === state.taskId) { renderTasks(); renderLive(); }
   }
 
-  function renderUploads() {
-    $('image-previews').innerHTML = state.uploads.map(item => `<div class="image-preview"><img src="${escape(item.url)}" alt="${escape(item.file.name)}"><button type="button" class="remove-image" data-remove-image="${escape(item.id)}" aria-label="移除 ${escape(item.file.name)}">×</button></div>`).join('');
-  }
-
-  function addFiles(files) {
-    const acceptedTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
-    let total = state.uploads.reduce((sum, item) => sum + item.file.size, 0);
-    const errors = [];
-    for (const file of Array.from(files || [])) {
-      if (state.uploads.length >= 8) { errors.push('最多上传 8 张图片'); break; }
-      if (!acceptedTypes.has(file.type)) { errors.push(`${file.name}：仅支持 PNG、JPEG、WebP`); continue; }
-      if (file.size > 8 * 1024 * 1024 || file.size === 0) { errors.push(`${file.name}：图片须为 1 字节至 8 MiB`); continue; }
-      if (total + file.size > 16 * 1024 * 1024) { errors.push('图片总大小不能超过 16 MiB'); continue; }
-      total += file.size;
-      state.uploads.push({id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file, url: URL.createObjectURL(file)});
-    }
-    $('task-images').value = '';
-    renderUploads();
-    if (errors.length) setFeedback('task-form-feedback', errors.join('；'), true);
-    else setFeedback('task-form-feedback', `已选 ${state.uploads.length} 张图片，合计 ${(total / 1024 / 1024).toFixed(1)} MiB。`);
-  }
-
   function readFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -254,35 +232,6 @@
       reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`));
       reader.readAsDataURL(file);
     });
-  }
-
-  async function submitTask(event) {
-    event.preventDefault();
-    if (!$('task-form').reportValidity()) return;
-    const text = $('task-text').value.trim(), url = $('task-url').value.trim();
-    if (!text && !url && !state.uploads.length) { setFeedback('task-form-feedback', '请填写商品文字、链接，或上传至少一张图片。', true); return; }
-    if (url && !safeLink(url)) { setFeedback('task-form-feedback', '商品链接需为不含账号密码的 HTTP(S) 地址。', true); return; }
-    const quantity = Number($('task-quantity').value);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return;
-    const button = $('submit-task');
-    button.disabled = true;
-    button.textContent = '正在创建…';
-    try {
-      const images = await Promise.all(state.uploads.map(item => readFile(item.file)));
-      const task = await api('/api/tasks', {method: 'POST', body: {text, url, quantity, images,
-        source_platform: new FormData($('task-form')).get('source_platform') || 'AUTO', requirements: $('task-requirements').value.trim()}});
-      updateTask(task);
-      state.uploads.forEach(item => URL.revokeObjectURL(item.url));
-      state.uploads = [];
-      $('task-form').reset();
-      renderUploads();
-      setFeedback('task-form-feedback', '任务已创建。规格将以你在手机上的实际选择为准。');
-      await selectTask(task.id);
-      toast('任务已提交，执行情况将显示在控制台。');
-    } catch (error) {
-      setFeedback('task-form-feedback', error.message, true);
-      loadTasks().catch(() => {});
-    } finally { button.disabled = false; button.textContent = '创建并开始 →'; }
   }
 
   async function loadRoles(taskId = state.taskId) {
@@ -1018,13 +967,7 @@
   }
 
   function bind() {
-    $('task-form').addEventListener('submit', submitTask);
     $('experience-form').addEventListener('submit', saveExperience);
-    $('task-images').addEventListener('change', event => addFiles(event.target.files));
-    const drop = $('image-drop');
-    for (const type of ['dragenter', 'dragover']) drop.addEventListener(type, event => { event.preventDefault(); drop.classList.add('drag-over'); });
-    for (const type of ['dragleave', 'drop']) drop.addEventListener(type, event => { event.preventDefault(); drop.classList.remove('drag-over'); });
-    drop.addEventListener('drop', event => addFiles(event.dataTransfer.files));
     for (const id of ['event-kind', 'event-role']) $(id).addEventListener('change', renderEvents);
     $('event-search').addEventListener('input', renderEvents);
     $('event-task').addEventListener('change', () => {
@@ -1093,7 +1036,7 @@
         });
         return;
       }
-      const node = event.target.closest('[data-view], [data-task-id], [data-task-archive], [data-close-dialog], [data-remove-image], [data-event-id], [data-open-event], [data-role-id], [data-experience-id], [data-revision-id], [data-choose-candidate], [data-choose-product-goal], #direct-search-task, #continue-task, #edit-experience');
+      const node = event.target.closest('[data-view], [data-task-id], [data-task-archive], [data-close-dialog], [data-event-id], [data-open-event], [data-role-id], [data-experience-id], [data-revision-id], [data-choose-candidate], [data-choose-product-goal], #direct-search-task, #continue-task, #edit-experience');
       if (!node || node.disabled) return;
       if (node.id === 'direct-search-task') { run(() => controlTask('direct_search')); return; }
       if (node.dataset.chooseProductGoal) { run(() => controlTask('choose', node.dataset.chooseProductGoal)); return; }
@@ -1101,12 +1044,7 @@
       else if (node.dataset.taskArchive) run(() => archiveTask(node.dataset.taskArchive));
       else if (node.dataset.taskId) { event.preventDefault(); run(() => selectTask(node.dataset.taskId)); }
       else if (node.dataset.closeDialog) closeDialog(node.dataset.closeDialog);
-      else if (node.dataset.removeImage) {
-        const item = state.uploads.find(upload => upload.id === node.dataset.removeImage);
-        if (item) URL.revokeObjectURL(item.url);
-        state.uploads = state.uploads.filter(upload => upload.id !== node.dataset.removeImage);
-        renderUploads();
-      } else if (node.dataset.eventId) { state.eventId = Number(node.dataset.eventId); renderEvents(); }
+      else if (node.dataset.eventId) { state.eventId = Number(node.dataset.eventId); renderEvents(); }
       else if (node.dataset.openEvent) openEvent(node.dataset.openEvent);
       else if (node.dataset.roleId) {
         $('event-role').value = node.dataset.roleId;
@@ -1124,9 +1062,6 @@
       else if (node.id === 'continue-task') run(() => controlTask('continue'));
       else if (node.id === 'edit-experience') openExperienceEditor(state.experience);
     });
-    document.addEventListener('keydown', event => {
-      if (event.key.toLowerCase() === 'n' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.target.closest('input,textarea,select,[contenteditable="true"]') && !document.querySelector('dialog[open]')) { event.preventDefault(); showView('new'); $('task-text').focus(); }
-    });
     window.addEventListener('hashchange', applyHash);
     window.addEventListener('online', () => { run(loadHealth); connectStream(); });
     window.addEventListener('pagehide', () => { if (state.stream) state.stream.close(); if (state.streamRetry) clearTimeout(state.streamRetry); });
@@ -1135,7 +1070,7 @@
 
   function applyHash() {
     const [view, query] = location.hash.replace(/^#/, '').split('?');
-    showView(view || 'new', false);
+    showView(view || 'live', false);
     const id = new URLSearchParams(query || '').get('task');
     if (view === 'live' && id && id !== state.taskId) run(() => selectTask(id, false));
   }
