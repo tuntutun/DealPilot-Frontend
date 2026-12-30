@@ -1,448 +1,60 @@
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id), M = window.MobileModel, C = window.ConversationResults, H = window.HomeComposer;
-  const clipboard = window.ProductLink?.create();
-  const reveal = window.ResultReveal?.create(), replyReveal = window.ResultReveal?.create({storageKey:'dealpilot:chat-replies:v1'});
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const list = value => Array.isArray(value) ? value : [];
-  const platforms = {JD:'京东',TAOBAO_FAMILY:'淘宝 / 天猫',AUTO:'自动判断'};
-  const canEnd = t => t&&!t.archived_at&&(!terminal(t)||t.status==='ERROR');
-  const terminal = t => ['COMPLETED','DONE','CANCELLED','CANCELED','FAILED','ERROR','PARTIAL'].includes(t?.status);
-  const icons = {spark:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/>',home:'<path d="m3 10 9-7 9 7v10H3V10Z"/><path d="M9 20v-7h6v7"/>',bag:'<rect x="4" y="7" width="16" height="14" rx="3"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',back:'<path d="m14 5-7 7 7 7"/>',chevron:'<path d="m9 5 7 7-7 7"/>',image:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',link:'<path d="m10 14 4-4m-6 6-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m0 12a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1"/>',check:'<path d="m5 12 4 4L19 6"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
-  Object.assign(icons,{menu:'<path d="M4 6h16M4 12h12M4 18h16"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',play:'<path d="m8 4 12 8-12 8Z"/>',edit:'<path d="m4 16 12-12 4 4-12 12H4v-4Z"/>',plus:'<path d="M12 5v14M5 12h14"/>',send:'<path d="M12 19V5m-6 6 6-6 6 6"/>',compare:'<path d="M7 4v16M17 4v16M3 8h8M13 16h8"/><circle cx="7" cy="8" r="2"/><circle cx="17" cy="16" r="2"/>',tag:'<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7.5" cy="7.5" r="1"/>',cart:'<path d="M3 4h2l2 12h12l2-9H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>'});
-  const I = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${icons[n] || icons.spark}</svg>`;
-  const dpMark = '<img class="dp-app-mark" src="/assets/dew-bag.svg" width="32" height="32" alt="" aria-hidden="true">';
-  const state = {view:'home',legacy:false,sidebar:false,batchMode:false,batchSelection:new Set(),batchPending:false,batchProgress:0,batchIntent:null,chatPositions:new Map(),chatDrafts:new Map(),collapsed:new Set(),messagePending:null,messageUncertain:null,pendingControl:null,homeMenu:false,tasks:[],task:null,taskId:null,selection:0,online:null,error:'',busy:new Set(),uncertain:new Map(),createPending:false,createUncertain:false,uploads:[],draft:{text:'',url:'',quantity:1,requirements:'',source_platform:'AUTO'},notes:new Map(),queries:new Map(),supplements:new Map(),archived:false,native:window.dealpilotNativeState||null,requesting:false,timer:null,renderKey:'',events:null,stream:null,streamRetry:null,refreshSoon:null,restoreFocus:null,conversations:new Map(),renderedTask:null,swipe:null,screenshotLists:new Map(),screenshotSelections:new Map(),deletedTaskIds:new Set(),deletion:null};
-  const money = n => Number.isSafeInteger(n) && n >= 0 ? (n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}) : '待核实';
-  const date = value => {const d = new Date(value);return value && Number.isFinite(d.getTime()) ? d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}) : '时间未记录'};
-  function safeLink(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null}}
-  const deletedEvidenceNames=()=>list(Array.isArray(state.task?.evidence_deleted)?state.task.evidence_deleted:state.task?.evidence_deleted?.names);
-  function artifact(value){try{const u=new URL(value,location.href);if(deletedEvidenceNames().includes(decodeURIComponent(u.pathname.split('/').at(-1))))return null;return u.origin===location.origin&&u.pathname.startsWith('/artifacts/')&&!u.username&&!u.password?u.pathname+u.search:null}catch{return null}}
-  function refUrl(ref){return state.task?.id&&!deletedEvidenceNames().includes(`screen-${ref}.png`)&&/^[0-9a-f]{32}$/.test(ref||'')?`/artifacts/${encodeURIComponent(state.task.id)}/screen-${ref}.png`:null}
-  function attributes(value){if(Array.isArray(value))return value.map(x=>typeof x==='object'&&x?`${x.key||x.name||''}${x.value==null?'':`：${x.value}`}`:String(x)).join(' · ');if(value&&typeof value==='object')return Object.entries(value).map(([k,v])=>`${k}：${v}`).join(' · ');return String(value??'')}
-  function toast(message){$('toast-region').innerHTML='';const el=document.createElement('div');el.className='toast';el.textContent=String(message);$('toast-region').append(el);setTimeout(()=>el.remove(),3500)}
-  async function api(path,options={}){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000),method=options.method||'GET';try{const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal,headers:options.body===undefined?{Accept:'application/json'}:{Accept:'application/json','Content-Type':'application/json'},body:options.body===undefined?undefined:JSON.stringify(options.body)});const data=await r.json().catch(()=>null);if(!r.ok){const e=new Error(data?.detail||data?.error||`服务暂不可用（${r.status}）`);e.confirmed=true;e.code=data?.error;e.status=r.status;throw e}if(data===null)throw new Error('服务返回未能读取，请刷新确认');return data}catch(e){if(!e.confirmed)e.message=method==='GET'?'暂时无法读取购物助手，请检查运行状态后重试。':'操作结果尚未确认。请先刷新记录，不要重复提交。';throw e}finally{clearTimeout(timer)}}
-  function update(t){if(!t?.id||state.deletedTaskIds.has(t.id))return;const i=state.tasks.findIndex(x=>x.id===t.id);if(i<0)state.tasks.unshift(t);else if((t.revision||0)>=(state.tasks[i].revision||0))state.tasks[i]=t;if(state.taskId===t.id&&(!state.task||(t.revision||0)>=(state.task.revision||0)))state.task=t}
-  async function refresh(){if(state.requesting||document.hidden)return {taskFresh:false};state.requesting=true;let taskFresh=false;const id=state.taskId,token=state.selection;try{const results=await Promise.allSettled([api('/api/tasks?archived=all'),...(id?[api(`/api/tasks/${encodeURIComponent(id)}`)]:[])]);if(results[0].status==='fulfilled'){for(const t of list(results[0].value))update(t);const order=new Map(list(results[0].value).map((t,i)=>[t.id,i]));state.tasks.sort((a,b)=>(order.get(a.id)??-1)-(order.get(b.id)??-1));state.online=true;state.error=''}else{state.online=false;state.error=results[0].reason.message}if(id&&token===state.selection&&state.taskId===id&&results[1]?.status==='fulfilled'&&results[1].value?.id===id){update(results[1].value);taskFresh=true}const next=state.task?.conversation?.active_task_id;if(next&&next!==state.taskId&&state.followConversation===id&&!state.deletedTaskIds.has(next)){const latest=await api(`/api/tasks/${encodeURIComponent(next)}`);if(token===state.selection&&state.taskId===id&&!state.deletedTaskIds.has(next)&&latest?.id===next){state.taskId=next;state.task=latest;state.followConversation=null;update(latest);history.replaceState(null,'',`#home?task=${encodeURIComponent(next)}`);}}render();return {taskFresh}}finally{state.requesting=false}}
-  function scheduleRefresh(){clearTimeout(state.refreshSoon);state.refreshSoon=setTimeout(refresh,400)}
-  function stream(){if(state.stream)state.stream.close();clearTimeout(state.streamRetry);if(document.hidden)return;const es=new EventSource('/api/stream');state.stream=es;es.addEventListener('update',scheduleRefresh);es.onerror=()=>{es.close();if(state.stream===es)state.stream=null;clearTimeout(state.streamRetry);state.streamRetry=setTimeout(stream,8000)}}
-  function go(view,taskId){if(!['home','task','history'].includes(view))leaveChat();if(view==='history'){view='home';state.sidebar=true;}if(taskId)state.taskId=taskId;state.view=view==='task'?'home':view;state.homeMenu=false;state.renderKey='';history.replaceState(null,'',state.view==='home'&&state.taskId?`#home?task=${encodeURIComponent(state.taskId)}`:`#${state.view}`);render();}
-  async function selectTask(id,explicit=true){
-    if(explicit)state.legacy=true;
-    if(state.deletedTaskIds.has(id))return;
-    if(id!==state.taskId){leaveChat();if(!state.createPending)restoreDraft(id);const saved=state.chatPositions.get(id);state.restoredScroll=saved?.top??0;state.chatFollow=saved?.follow??false;}
-    if(id!==state.taskId&&$('sheet').open)closeSheet();state.sidebar=false;state.drawerActionRow=null;
-    if(state.taskId&&state.taskId!==id)state.followConversation=null;
-    state.taskId=id;state.task=state.tasks.find(t=>t.id===id)||null;const token=++state.selection;
-    state.presentExistingTaskId=state.createPending?null:id;go('home');
-    try{const t=await api(`/api/tasks/${encodeURIComponent(id)}`);if(token===state.selection&&id===state.taskId&&!state.deletedTaskIds.has(id)){update(t);render(true)}}catch(e){toast(e.message)}
-    finally{if(token===state.selection)state.presentExistingTaskId=null;}
-  }
-  const iconButton=(name,action,label)=>`<button class="iconbtn" data-action="${action}" aria-label="${label}">${I(name)}</button>`;
-  const bar=(title,back='home',right='')=>`<header class="appbar">${iconButton('back',back,'返回')}<h2>${esc(title)}</h2>${right||'<span style="width:40px"></span>'}</header>`;
-  const nav=active=>`<nav class="tabbar" aria-label="主导航">${[['home','home','比价'],['history','bag','记录'],['me','user','我的']].map(([k,i,t])=>`<button data-action="${k}" class="${active===k?'active':''}" ${active===k?'aria-current="page"':''}><span class="tab-icon">${I(i)}</span>${t}</button>`).join('')}</nav>`;
-  const rail=task=>`<div class="step-rail">${['确认需求','平台核价','购买依据'].map((x,i)=>`<div class="${i<M.stage(task)?'done':i===M.stage(task)?'on':''}"><i></i><span>${x}</span></div>`).join('')}</div>`;
-  function taskCard(t){const verified=M.purchase(t).find(q=>q.verified),platform=verified?verified.platformLabel:M.platformLabel(t.platform);return `<button class="task-card" data-task="${esc(t.id)}"><div class="row between"><span class="tag ${t.status==='PAUSED'||t.manual_request?'amber':''}">${esc(t.archived_at?'已归档':M.statusLabel(t))}</span><time class="small">${esc(date(t.updated_at||t.created_at))}</time></div><h3>${esc(M.title(t).slice(0,90))}</h3><p>${esc(platform)}${verified?` · ${verified.basket?'待结算合计':'购物车价'} ¥${money(verified.amountMinor)}`:' · 查看当前进度与购买依据'}</p></button>`}
-  function uploadMarkup(){return state.uploads.length?`<div class="home-attachments" data-ui-key="home-attachments">${state.uploads.map((u,i)=>`<div class="home-attachment" data-ui-key="upload:${esc(u.url)}"><img src="${esc(u.url)}" alt="${esc(u.file.name)}"><span>${esc(u.file.name)}</span><button type="button" data-remove-upload="${i}" aria-label="移除图片 ${i+1}" ${state.createPending?'disabled':''}>${I('close')}</button></div>`).join('')}</div>`:''}
-  function homeMenuHTML(){return `<div class="home-add-heading">添加内容</div><button type="button" data-action="upload">${I('image')}<span>上传图片</span></button><button type="button" data-action="link">${I('link')}<span>添加商品链接</span></button>${state.task?'<div class="home-add-heading with-line">当前任务</div>'+taskControls(true):''}<div class="home-add-heading with-line">工具</div><button type="button" data-action="choose-tool">${I('compare')}<span>商品比价</span><span class="home-menu-selected">已选择</span></button><button type="button" data-action="preferences">${I('settings')}<span>购买设置</span></button>`}
-  function toggleHomeMenu(open){state.homeMenu=!!open;const menu=$('home-add-menu'),button=$('home-add-button');if(menu)menu.hidden=!state.homeMenu;button?.setAttribute('aria-expanded',String(state.homeMenu))}
-  function primaryState(){const t=state.task,hasText=!!(state.draft.text.trim()||state.draft.url||state.uploads.length),waiting=state.createPending||!!state.messagePending||state.createUncertain||!!state.messageUncertain||!!H?.isComposing()||!!(t&&(state.busy.has(t.id)||state.uncertain.has(t.id)));if(hasText)return {type:'submit',icon:'send',label:state.createUncertain||state.messageUncertain?'等待确认提交结果':state.createPending||state.messagePending?'正在提交消息':t?'发送消息':'发送需求',disabled:waiting};if(canEnd(t)){const resume=t.status==='PAUSED'||t.status==='ERROR';return {type:'button',icon:waiting?'refresh':resume?'play':'pause',label:waiting?'正在更新任务状态':resume?'恢复任务':'暂停任务',control:resume?'resume':'pause',disabled:waiting};}return {type:'submit',icon:state.createPending?'refresh':'send',label:state.createPending?'正在提交需求':'发送需求',disabled:true};}
-  function primaryButton(){const p=primaryState();return `<button id="home-send" type="${p.type}" class="home-send" aria-label="${p.label}" title="${p.label}" ${p.control?`data-control="${p.control}" data-control-task="${esc(state.task.id)}"`:''} ${p.disabled?'disabled':''}>${I(p.icon)}</button>`;}
-  function updateHomeSend(){const reference=$('clipboard-reference');if(reference)reference.disabled=clipboardBusy();const button=$('home-send');if(!button)return;const p=primaryState();button.disabled=p.disabled;button.type=p.type;button.setAttribute('aria-label',p.label);button.setAttribute('title',p.label);if(p.control){button.setAttribute('data-control',p.control);button.setAttribute('data-control-task',state.task.id);}else{button.removeAttribute?.('data-control');button.removeAttribute?.('data-control-task');}button.innerHTML=I(p.icon);}
-  function clipboardBusy(){return state.createPending||state.createUncertain||!!state.messagePending||!!state.messageUncertain||!!H?.isComposing();}
-  function clipboardMarkup(){
-    const link=clipboard?.current(state.draft);if(!link)return '';
-    return `<aside class="home-clipboard" data-ui-key="clipboard-suggestion" aria-label="发现商品链接"><div class="home-clipboard-title">${I('link')}<span>发现${esc(platforms[link.platform])}商品链接</span></div><p class="home-clipboard-url">${esc(link.url)}</p><div class="home-clipboard-actions"><button type="button" data-action="ignore-product-link">忽略</button><button type="button" class="home-clipboard-reference" id="clipboard-reference" data-action="reference-product-link" ${clipboardBusy()?'disabled':''}>${state.draft.url?'替换当前链接':'引用到输入框'}</button></div><p class="home-clipboard-note">引用后确认需求，再开始核价。</p></aside>`;
-  }
-  function receiveProductLink(value){if(clipboard?.offer(value))render();}
-  function composer(){const ready=state.draft.text.trim()||state.draft.url||state.uploads.length;return `<div class="home-dock" data-ui-key="home-dock">${clipboardMarkup()}${state.createUncertain?'<div class="home-create-uncertain" role="status" data-ui-key="home-uncertain">提交结果尚未确认，请先查看记录。<div><button type="button" class="textbtn" data-action="history">查看记录</button><button type="button" class="textbtn" data-action="resolve-create">未找到，重新提交</button></div></div>':''}<form id="new-task" class="home-form" data-ui-key="home-form"><div class="home-input-card">${uploadMarkup()}${state.draft.url?`<div class="home-link" data-ui-key="home-link">${I('link')}<span class="home-link-text">${esc(state.draft.url)}</span><button type="button" data-action="clear-home-link" aria-label="移除商品链接" ${state.createPending||state.messagePending?'disabled':''}>${I('close')}</button></div>`:''}<label class="home-sr-only" for="demand">商品名称、购买需求或链接</label><textarea id="demand" data-ui-key="home-demand" maxlength="20000" rows="1" placeholder="${state.task?'补充要求、修改需求，或继续提问…':'商品链接，或说说你想买什么…'}" ${state.createPending||state.messagePending?'disabled':''}>${esc(state.draft.text)}</textarea><div class="home-tools" data-ui-key="home-tools"><div class="home-add-anchor"><button type="button" id="home-add-button" class="home-add-button" data-action="home-tools" aria-label="添加图片、链接或选择工具" aria-expanded="${state.homeMenu}" aria-controls="home-add-menu" ${state.createPending||state.messagePending?'disabled':''}>${I('plus')}</button><div class="home-add-menu" id="home-add-menu" role="group" aria-label="添加内容与工具" ${state.homeMenu?'':'hidden'}>${homeMenuHTML()}</div></div><button type="button" class="home-tool" data-action="choose-tool" ${state.createPending||state.messagePending?'disabled':''}>${I('compare')}<span>商品比价</span></button>${primaryButton()}</div></div>${state.createPending?'<p class="home-pending-note" role="status">正在提交购买需求…</p>':''}</form></div>`}
-  function taskControls(menu=false){const t=state.task;if(!menu||!canEnd(t))return '';const disabled=state.busy.has(t.id)||state.uncertain.has(t.id)?'disabled':'';return `<button type="button" class="task-control" data-action="confirm-cancel" aria-label="结束本次任务" ${disabled}>${I('stop')}<span>结束本次任务</span></button>`;}
-  function hasResults(t){if(!t)return false;const g=t.context?.guided||{};return M.purchase(t).length>0||[g.offers,g.offer_rules,g.offer_candidates,g.offer_text_only,g.offer_evidence,g.offer_issues].some(v=>list(v).length)||!!(g.offer_status||g.offer_coverage_note);}
-  function offerNotice(t){const g=t.context?.guided||{},inv=M.invitation(t);if(!hasResults(t))return '';const pending=g.offer_status==='pending',unread=!pending&&(g.offer_status==='unopened'||g.step==='offers_wait'),partial=list(g.offer_evidence).length>0;if(!unread&&!pending)return '';return `<div class="chat-offer-notice" role="status"><strong>${unread?(partial?'优惠尚未读全':'优惠尚未读取'):'优惠截图已保存，正在识别'}</strong><p>${unread?(partial?'已保存的内容会保留，其他优惠明细尚未成功展开。':'优惠明细未成功展开，当前不能确认完整优惠。'):'识别完成后会补充原文，已收到的内容可以直接查看。'}</p>${unread&&inv?.type==='guided_shop'&&!terminal(t)?'<a class="textbtn" href="dealpilot://progress" data-native="progress">回到悬浮助手重试或手动展开</a>':''}</div>`;}
-  function compactStatus(t){
-    const pending=t.conversation?.pending,waiting=!!M.invitation(t),running=!t.archived_at&&!terminal(t)&&t.status!=='PAUSED'&&!waiting;
-    const tool=pending?'理解需求':!running?'':t.phase==='DEMAND'?'整理需求':t.phase==='SEARCH'?'商品搜索':t.phase==='DETAIL_OFFER'?'屏幕观测 · 优惠读取':t.phase==='CART'?'屏幕观测 · 购物车核价':'';
-    return `<span class="chat-task-status">${esc(M.comparisonFinished(t)?'两平台结果已保存':M.statusLabel(t))}</span>${tool?`<span class="chat-tool">${esc(tool)}</span>`:''}`;
-  }
-  function cartGuide(t){
-    const confirm=list(t.manual_request?.buttons).find(b=>b.id==='confirm_cart')?.label||'已选好，开始核价';
-    return `<ol class="chat-purchase-guide" aria-label="核价前需要你完成的步骤">
-      <li><span>1</span><div><strong>选择商品规格</strong><p>确认型号、颜色、容量等选项，以及购买数量。</p></div></li>
-      <li><span>2</span><div><strong>加入购物车</strong><p>将所选规格加入购物车，然后打开购物车。</p></div></li>
-      <li><span>3</span><div><strong>勾选待核验商品</strong><p>只勾选本次要核验的商品，保持合计金额可见。</p></div></li>
-    </ol><p class="chat-guide-finish">${t.status==='PAUSED'?'先恢复任务，再回购物 App 完成上述操作。':`完成后，在购物 App 的悬浮助手点“${esc(confirm)}”。`}核价结果会回到这里展示。</p>`;
-  }
-  function currentStep(t){
-    const g=t.context?.guided,request=M.invitation(t),req=request?{...request,instructions:request.base_instructions||request.instructions}:null;if(!g||t.archived_at||terminal(t)&&!['ERROR','FAILED'].includes(t.status))return '';
-    const step=g.step==='blocked'?g.resume_step:g.step,paused=t.status==='PAUSED',rawRetained=req||(paused?t.manual_request:null),retainedRequest=rawRetained?{...rawRetained,instructions:rawRetained.base_instructions||rawRetained.instructions}:null,retry=!!retainedRequest?.retry_choice,failed=['ERROR','FAILED'].includes(t.status)||g.step==='blocked'||retry;
-    const cart=step==='cart_select',reading=['detail','read_offers','picture_offers','offers_wait','detail_return','detail_ready'].includes(step);
-    const index=cart||['open_cart','read_cart','reread_cart','picture_cart','refresh','cart_follow'].includes(step)||t.phase==='CART'||t.phase==='USER_CART'?2:reading||t.phase==='DETAIL_OFFER'?1:0;
-    let heading=req?.title||'正在更新当前步骤',description=req?.instructions||g.message||'',after='';
-    if(t.conversation?.pending){heading='正在理解你的新消息';description='结合本次对话，确认接下来要继续、调整还是重新核价。';}
-    else if(paused){heading='任务已暂停，进度保留';description='准备好后点输入框旁的恢复按钮。重新打开购物 App 不会自动继续。'+(retry?'\n当前待处理：'+(retainedRequest.instructions||retainedRequest.title||'请重试当前步骤。'):'');}
-    else if(failed){heading=req?.title||'当前步骤未完成';description=req?.instructions||attributes(t.error)||g.message||'已读取内容会保留，请通过任务控制或悬浮助手处理当前步骤。';}
-    else if(cart){heading='选好规格，再到购物车勾选';description='请你完成下面三步，DP 再读取所选商品和实际合计。';}
-    else if(['pick','choose'].includes(step)||t.phase==='CHOOSE'){heading=req?.title||'请选择要购买的商品';description=req?.instructions||'在购物 App 找到商品并进入详情，按悬浮助手提示开始查优惠。';after='<div class="chat-next-step"><span>读取优惠后，需要你</span><strong>选规格 → 加入购物车 → 勾选待核验商品</strong></div>';}
-    else if(reading){heading=req?.title||'正在读取商品优惠';description=req?.instructions||g.message||'检查页面优惠、积分权益与叠加限制。';after='<div class="chat-next-step"><span>下一步由你完成</span><strong>选规格、加购，再到购物车勾选商品</strong></div>';}
-    else if(t.phase==='SEARCH'){heading=req?.title||'正在查找商品';description=req?.instructions||g.message||'找到商品线索后，由你在购物 App 选择具体商品。';}
-    else if(t.phase==='DEMAND'){heading=req?.title||'正在整理购买需求';description=req?.instructions||g.message||'结合你的描述、图片或链接整理购买目标。';}
-    else if(index===2){heading=req?.title||'正在核验购物车';description=req?.instructions||g.message||'核对你勾选的商品与合计，完成后返回核价结果。';}
-    if(cart&&!t.conversation?.pending&&!failed)after=cartGuide(t);
-    return `<section class="chat-current-step" aria-label="当前任务进度"><div class="chat-step-rail">${['选商品','查优惠','核购物车'].map((label,i)=>`<span class="${i===index?'active':''}" ${i===index?'aria-current="step"':''}><b>${i+1}</b>${label}</span>`).join('')}</div><div class="chat-step-caption">当前步骤 · ${paused?'已暂停':failed?'需要处理':req?'需要你操作':'DP 正在执行'}</div><h3>${esc(heading)}</h3><p class="chat-step-description">${esc(description)}</p>${after}</section>`;
-  }
-  function chatTask(t){
-    const inv=M.invitation(t),collapsed=state.collapsed.has(t.id),choices=webChoices(t).filter(b=>b.id!=='revise_demand');
-    const requirements=attributes(t.context?.guided?.confirmed_review?.requirements||t.input?.requirements);
-    const reviewedProduct=inv?.type==='guided_demand'&&!t.conversation?.pending&&typeof inv.review?.product==='string'?inv.review.product.trim():'';
-    const productHeader=`<div class="chat-task-summary"><div class="chat-record-line"><span class="chat-record-label">核价任务</span><span class="chat-product-eyebrow">${esc(M.platformLabel(t.platform||t.context?.guided?.platform))}</span><span class="chat-record-status">${esc(inv?.type==='guided_demand'&&!t.conversation?.pending?'待确认':M.statusLabel(t))}</span><div class="chat-record-controls"><button type="button" class="iconbtn task-toggle" data-action="collapse-task" aria-expanded="${!collapsed}" aria-label="${collapsed?'展开':'收起'}比价任务">${I('chevron')}</button><button class="iconbtn" data-action="task-menu" aria-label="管理任务">${I('more')}</button></div></div><div class="chat-product-info"><strong>${esc((reviewedProduct||M.title(t)).slice(0,180))}</strong><small>${terminal(t)?esc(M.comparisonFinished(t)?'两平台结果已保存':M.statusLabel(t)):collapsed?esc(M.statusLabel(t)):requirements?'需求 · '+esc(requirements):'规格与数量以购物 App 中的选择为准'}</small></div></div>`;
-    return `<article class="chat-task ${hasResults(t)?'has-results':''} ${collapsed?'is-collapsed':''}" data-ui-key="chat-task:${esc(t.id)}" data-task-state="${esc(t.status)}" data-demand-review="${inv?.type==='guided_demand'&&!t.conversation?.pending}">${productHeader}${collapsed?'':`<div class="chat-task-body" data-ui-key="chat-task-body">${!terminal(t)?`<div class="chat-task-meta">${compactStatus(t)}</div>`:''}${state.uncertain.has(t.id)?'<p class="chat-error">上次操作结果未确认。<button class="textbtn" data-action="resolve-control">刷新确认</button></p>':''}${inv?.type==='guided_demand'&&!t.conversation?.pending?`<div class="chat-demand">${demandCard(t)}</div>`:!t.conversation?.pending&&legacyHandoff(t)?`<div class="legacy-handoff-region">${legacyHandoff(t)}</div>`:currentStep(t)}${!terminal(t)&&t.status!=='PAUSED'&&inv?.type==='guided_shop'?'<a class="primary chat-manual" href="dealpilot://progress" data-native="progress">显示悬浮助手</a><p class="chat-native-hint">切回购物 App 后，按悬浮助手提示继续。</p>':''}${!terminal(t)?offerNotice(t):''}${hasResults(t)?quotesView(t):''}${(!terminal(t)||t.status==='COMPLETED')&&t.status!=='PAUSED'&&!t.conversation?.pending&&inv?.type!=='guided_demand'&&choices.length?`<div class="chat-choices">${choices.map((b,i)=>guidedButton(t,b,i>0)).join('')}</div>`:''}${['ERROR','FAILED'].includes(t.status)?'<p class="chat-error">这一步未完成，已读取内容保留。</p>':''}</div>`}</article>`;
-  }
-  function chatMessages(){const t=state.task;const messages=list(t?.conversation?.messages);const rows=messages.length?messages:t?[{id:'initial:'+t.id,role:'user',content:t.input?.text||M.title(t)}]:[];return rows.filter(m=>!(hasResults(t)&&m.role!=='user'&&/^收到，正在理解需求并整理站内搜索词[。.]?$/.test(m.content||''))).map((m,i)=>`<div class="chat-message ${m.role==='user'?'from-user':'from-assistant'}" data-ui-key="message:${esc(m.id||i)}" data-platform-key="${esc(m.id||i)}"><p ${m.role==='user'?'':`data-reveal-key="reply" data-reveal-text="${esc(m.content||'')}"`}>${esc(m.content||'')}</p>${list(m.images).length?'<span class="small">已附商品图片</span>':''}</div>`).join('');}
-  function previousResults(t){return list(t?.conversation?.turns).filter(turn=>turn.previous_result).map(turn=>{const old=turn.previous_result,rows=M.purchase({input:old.input,result:old.result,context:{platform_reports:old.platform_reports}});return `<details class="chat-previous" data-ui-key="previous:${esc(turn.id)}"><summary>修改前的结果 · ${esc(old.input?.text||'之前的需求')}</summary><p class="small">以下结果属于修改前的商品或规格，不作为当前核价。</p>${rows.map(q=>`<section><h4>${esc(q.platformLabel)}</h4>${C.renderConclusion(benefitPurchase(q))}</section>`).join('')||'<p class="small">没有已核实金额，原任务过程已保留。</p>'}</details>`}).join('');}
-  const cart=window.CartCompare?.create(esc);
-  const cartHome=()=>!!(cart && state.native?.compareHome && !state.legacy);
-  cart?.accept(state.native);
-  function home(){if(cartHome())return cart.render();const t=state.task,has=t||state.createPending;return `<header class="home-header" data-ui-key="home-header"><button class="dp-menu-button" data-action="sidebar" aria-label="打开任务侧栏" title="任务与记录">${dpMark}</button>${state.native?.compareHome?'<button class="compare-switch" data-action="compare-home">返回购物车比价</button>':'<span class="home-wordmark">DealPilot</span>'}${t?'<button class="home-new-chat" data-action="new-chat" aria-label="新建比价对话">'+I('edit')+'<span>新对话</span></button>':''}</header><main class="chat-scroll scroll${has?'':' is-empty'}" data-ui-key="chat-scroll">${has?`${chatMessages()}${previousResults(t)}${state.messagePending&&state.messagePending.task_id===t?.id?`<div class="chat-message from-user" data-ui-key="outgoing"><p>${esc(state.messagePending.text)}</p></div>`:''}${t?chatTask(t):`<div class="chat-message from-user"><p>${esc(state.draft.text)}</p></div><div class="chat-task-meta"><span>正在提交需求</span><span class="chat-tool">商品比价</span></div>`}${state.messageUncertain&&state.messageUncertain.task_id===t?.id?'<p class="chat-error">消息提交结果尚未确认。<button class="textbtn" data-action="resolve-message">刷新确认</button><button class="textbtn" data-action="retry-message">重试这条消息</button></p>':''}`:`<div class="home-welcome"><h1>${state.native?.compareHome?'想买什么？':'商品比价'}</h1><p class="home-tagline">告诉我商品名，或贴一条商品链接。</p><ol class="home-flow" aria-label="比价流程">${[['bag','选商品','由你选择并进入商品详情'],['tag','查优惠','DP 读取优惠与使用条件'],['cart','核购物车','你选规格、加购勾选，DP 核价']].map(([icon,title,caption])=>`<li class="flow-item"><span class="flow-icon">${I(icon)}</span><div class="flow-copy"><strong>${title}</strong><p class="flow-caption">${caption}</p></div></li>`).join('')}</ol></div>`}</main>${composer()}${state.sidebar?drawer():''}`;}
-  function drawer(){const items=state.tasks.filter(t=>!!t.archived_at===state.archived),disabled=state.batchPending?'disabled':'';return `<div class="task-drawer-mask" data-action="close-sidebar"></div><aside class="task-drawer" role="dialog" aria-modal="true" aria-label="任务侧栏" data-ui-key="task-drawer"><header><strong>DealPilot</strong>${iconButton('close','close-sidebar','关闭侧栏')}</header><button class="drawer-new" data-action="new-chat">${I('edit')}新建比价对话</button><div class="drawer-filters"><button class="${state.archived?'':'selected'}" data-action="show-active" ${disabled}>任务列表</button><button class="${state.archived?'selected':''}" data-action="show-archived" ${disabled}>已归档</button><button class="drawer-manage" data-action="batch-mode" ${disabled}>${state.batchMode?'完成':'管理'}</button></div>${state.batchMode?`<div class="drawer-selection"><span>已选 ${state.batchSelection.size} 项</span><button data-action="batch-all" ${disabled}>${items.length&&items.every(t=>state.batchSelection.has(t.id))?'取消全选':'全选当前列表'}</button></div>`:''}<div class="drawer-list" data-ui-key="drawer-list">${items.map(t=>`<div class="drawer-row" data-ui-key="drawer:${esc(t.id)}" data-row-task="${esc(t.id)}">${state.batchMode?`<label class="drawer-checkbox"><input type="checkbox" data-task-select="${esc(t.id)}" aria-label="选择任务 ${esc(M.title(t))}" ${state.batchSelection.has(t.id)?'checked':''} ${disabled}><span><strong>${esc(M.title(t).slice(0,90))}</strong><small>${esc(M.statusLabel(t))}</small></span></label>`:`<div class="drawer-row-actions"><button data-action="row-archive" data-id="${esc(t.id)}">${t.archived_at?'恢复':'归档'}</button><button data-action="row-delete" data-id="${esc(t.id)}">删除</button></div><div class="drawer-face ${t.id===state.taskId?'selected':''}" ${state.drawerActionRow?.id===t.id?`style="transform:translateX(${state.drawerActionRow.offset}px)"`:''}><button data-task="${esc(t.id)}"><strong>${esc(M.title(t).slice(0,90))}</strong><small>${esc(M.statusLabel(t))}</small></button><button class="iconbtn" data-action="row-menu" data-id="${esc(t.id)}" aria-label="任务操作">${I('more')}</button></div>`}</div>`).join('')||'<p class="drawer-hint">这里还没有任务</p>'}${!state.batchMode&&items.length?'<p class="drawer-hint">右滑归档 · 左滑删除</p>':''}</div>${state.batchMode?`<div class="drawer-batch-footer"><button class="secondary danger" data-action="confirm-batch-delete" ${state.batchPending||!state.batchSelection.size?'disabled':''}>${state.batchPending?'正在删除 '+state.batchProgress+' / '+state.batchIntent?.length:'删除所选 '+state.batchSelection.size+' 项'}</button></div>`:''}<button class="drawer-profile" data-action="me">${I('user')}<span>个人中心<small>偏好设置与记录管理</small></span>${I('chevron')}</button></aside>`;}
-  function historyView(){const items=state.tasks.filter(t=>Boolean(t.archived_at)===state.archived);return `${bar('比价记录','home',`<div class="history-header-actions">${iconButton('refresh','refresh','刷新记录')}${iconButton('user','me','设置与权限')}</div>`)}<div class="scroll"><div class="title-block"><h1>每次比较，都有依据。</h1><p>保留选择，也保留价格从哪里来。</p></div><div class="history-controls"><button class="chip ${!state.archived?'selected':''}" data-action="show-active">我的比价</button><button class="chip ${state.archived?'selected':''}" data-action="show-archived">已归档</button></div>${items.length?items.map(taskCard).join(''):'<div class="empty-state">这里还没有记录。</div>'}</div>${nav('history')}`}
-  function nativeLink(command,label,description=''){return `<a class="quiet-row" href="dealpilot://${command}" data-native="${command}"><div>${label}${description?`<div class="small">${description}</div>`:''}</div>${I('chevron')}</a>`}
-  function me(){const n=state.native;return `${bar('我的','home')}<div class="scroll"><div class="title-block"><div class="row"><div class="status-orb" style="margin:0">${I('user')}</div><div><h1 style="font-size:24px">买得明白一点</h1><p>你的选择，始终由你决定。</p></div></div></div><div class="card"><h3>购物辅助</h3>${nativeLink('accessibility','屏幕辅助',n?n.accessibilityConnected?'已连接':'需要开启屏幕辅助':'请在手机 App 中设置')}${n && 'compareEnabled' in n ? nativeLink('compare','悬浮比价',esc(n.compareNotice || (n.compareEnabled ? (!n.overlayGranted ? '请允许上层显示' : !n.accessibilityConnected ? '请开启屏幕辅助' : '已开启 · 每单单独授权') : '已关闭 · 在淘宝或京东点球查价'))) : ''}${nativeLink('progress','悬浮助手','在购物 App 中查看当前步骤')}<button class="quiet-row" data-action="privacy"><span>我的记录与隐私</span>${I('chevron')}</button></div><div class="card"><h3>高级设置</h3>${nativeLink('settings','豆包模型与联网检索',n?(n.modelConfigured&&n.searchConfigured?'已配置 · 联网按需使用':'尚未完成配置'):'手机 App 配置入口')}${nativeLink('runtime','检查运行状态')}<a class="quiet-row" href="/workbench.html"><span>高级工作台与运行记录</span>${I('chevron')}</a></div><p class="connection-row">${n?.version?'版本 '+esc(n.version)+' · ':''}${state.online?'购物助手已连接':'正在等待本机服务'}</p></div>${nav('me')}`}
-  function webChoices(t){const inv=M.invitation(t);if(!inv||!t.context?.guided)return [];const allow=inv.type==='guided_demand'?['confirm_search','confirm_link','revise_demand']:['finish','compare'];return list(inv.buttons).filter(b=>allow.includes(b.id))}
-  function guidedButton(t,b,secondary=false){const inv=M.invitation(t),pending=state.busy.has(t.id)||state.uncertain.has(t.id);return `<button class="${secondary?'secondary':'primary'}" data-guided="${esc(b.id)}" data-invitation="${esc(inv?.id)}" ${pending?'disabled':''}>${pending?'正在确认操作…':esc(b.label)}</button>`}
-  function demandCard(t){
-    const req=M.invitation(t)||{},r=req.review||{},resolution=t.context?.current_product_resolution||{};
-    const clean=value=>typeof value==='string'?value.trim():'';
-    const keyNames={budget:'预算',model:'型号',brand:'品牌',color:'颜色',size:'尺寸',capacity:'容量',configuration:'规格',quantity:'数量',source_platform:'购物平台',platform:'购物平台'};
-    const lines=value=>[...new Set((Array.isArray(value)?value:value&&typeof value==='object'?Object.entries(value).map(([key,value])=>({key,value})):value?[value]:[]).map(item=>{
-      if(typeof item==='string')return item.trim();
-      if(!item||typeof item!=='object')return '';
-      const key=clean(item.key)||clean(item.name)||clean(item.field),value=(typeof item.value==='number'?String(item.value):clean(item.value))||clean(item.reason);
-      return [keyNames[key]||key,value].filter(Boolean).join('：');
-    }).filter(Boolean))];
-    const product=clean(r.product)||clean(t.input?.text)||'按图片或链接寻找商品',platform=platforms[req.platform||r.platform||t.platform]||'进入购物 App 时确认';
-    const quantity=Number.isSafeInteger(t.input?.quantity)&&t.input.quantity>0?t.input.quantity:null;
-    const query=clean(req.query)||clean(r.query),url=clean(req.url)||clean(r.url);
-    const unknown=/^(?:未知|未提供|未指定|未说明|待确认|待选择|待核实|不确定|unknown|unspecified|null)$/i;
-    const requirements=lines(r.requirements).filter(value=>value!==product&&value!==query&&!unknown.test(value.split(/[：:]/).at(-1).trim()));
-    const later=lines(r.unknowns).filter(value=>!(quantity&&/数量|quantity/i.test(value))&&!(!platform.includes('确认')&&/平台|platform/i.test(value)));
-    const sources=[...new Map(list(resolution.sources).map(source=>{const url=safeLink(source?.url);return [url,{url,title:clean(source?.title)}]}).filter(([url])=>url)).values()];
-    const spec=clean(r.sku)||clean(r.configuration)||clean(r.spec);
-    const choices=webChoices(t).filter(b=>b.id!=='revise_demand');
-    const showActions=(!terminal(t)||t.status==='COMPLETED')&&t.status!=='PAUSED'&&!t.conversation?.pending;
-    return `<div class="card demand-review" aria-label="购买意图"><div class="demand-meta"><span>${esc(platform)}</span><span>${quantity?'计划购买 '+quantity+' 件':'数量在购物 App 中确认'}</span></div>${spec?`<p class="demand-spec">${esc(spec)}</p>`:''}${requirements.length?`<div class="demand-requirements"><span class="small">你提出的要求</span><p>${requirements.map(esc).join(' · ')}</p></div>`:''}<p class="demand-confirm-note">未确定的规格不影响继续。还有预算或店铺偏好，可以修改要求。</p><div class="demand-actions">${webChoices(t).some(b=>b.id==='revise_demand')?'<button class="row-link" data-action="revise"><span>修改购买需求</span>'+I('edit')+'</button>':''}${showActions?choices.map((b,i)=>guidedButton(t,b,i>0)).join(''):''}</div>${url||query&&query!==product?`<details class="demand-search"><summary>${url?'将打开的商品链接':'将使用的搜索词'}${I('chevron')}</summary><p class="link-text">${esc(url||query)}</p></details>`:''}${later.length?`<details class="demand-later"><summary>其他待选条件 <span>可稍后决定</span></summary><p>${later.map(esc).join('；')}</p></details>`:''}${sources.length?`<details class="demand-sources"><summary>${I('search')}已参考 ${sources.length} 个资料来源${I('chevron')}</summary>${resolution.checked_as_of?`<p class="small">资料核对日期：${esc(resolution.checked_as_of)}</p>`:''}<ul>${sources.map(source=>`<li><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title||new URL(source.url).hostname)}</a></li>`).join('')}</ul></details>`:''}</div>`;
-  }
-  function statusCard(t){const g=t.context?.guided||{},req=M.invitation(t),paused=t.status==='PAUSED',error=['ERROR','FAILED'].includes(t.status),done=terminal(t);const heading=paused?'随时可以继续':error?'这一步需要处理':done?'本次购买记录已保留':req?.title||({DEMAND:'先帮你理清购买目标',SEARCH:'正在搜索你想要的商品',CHOOSE:'选一件你喜欢的商品',DETAIL_OFFER:'正在查看优惠说明',USER_CART:'选好规格，继续核价',CART:'核对你勾选的购物车合计'}[t.phase]||'助手正在处理');const message=paused?'已暂停页面操作，当前购买需求与已核价结果会保留。':error?attributes(t.error)||'当前步骤未能完成，查看说明后可从中断处重试。':req?.instructions||g.message||'进度会随实际处理结果更新。';return `<div class="title-block"><span class="tag ${paused||req||error?'amber':''}">${esc(M.statusLabel(t))}</span><h1 style="font-size:25px">${esc(M.title(t).slice(0,90))}</h1><p>${esc(platforms[t.platform]||'平台待确认')} · 数量 ${esc(t.input?.quantity||1)}</p></div><div class="progress-card"><div class="row">${I(paused?'pause':error?'info':'spark')}<span>${t.context?.guided?'DealPilot · 购物助手':'DealPilot · 任务进度'}</span></div><h2>${esc(heading)}</h2><p>${esc(message)}</p>${g.background_note?`<p>${esc(g.background_note)}</p>`:''}${!done&&!paused&&!req?'<div class="progress-track" aria-label="处理中"><i></i></div>':''}${t.context?.guided&&req?.type==='guided_shop'&&!paused&&!done?`<a class="primary mint" href="dealpilot://progress" data-native="progress">显示悬浮助手</a><p class="small">切回购物 App 后，按悬浮助手提示完成当前操作。隐藏后也可从通知恢复。</p>`:''}</div>`}
-  function legacyHandoff(t){const r=M.invitation(t);if(!r||t.context?.guided||terminal(t)||t.status==='PAUSED')return '';const key=invKey(t),busy=state.busy.has(t.id),note=state.notes.get(key)||'';if(r.type==='choose_product_goal'||r.type==='clarify'&&t.context?.runtime?.stage==='demand')return `<div class="card">${ProductProposal.render(r,{busy,note,query:state.queries.get(key)||t.input?.text||''})}${HandoffSupplement.render(state.supplements.get(key),{busy})}</div>`;if(r.type==='platform_quote_decision')return `<div class="card"><h3>本平台核价已完成</h3><div class="choice-stack" style="margin-top:15px"><button class="primary" data-control="finish_platform" ${busy?'disabled':''}>结束并保留结果</button>${t.side==='SOURCE'&&!t.context?.target_quote?`<button class="secondary" data-control="compare_next" ${busy?'disabled':''}>继续比较另一个平台</button>`:''}</div></div>`;return `<div class="card"><h3>${esc(r.title||'需要你确认')}</h3><p>${esc(r.instructions||'请按要求完成操作后继续。')}</p>${r.type==='choose_candidate'?`<div class="candidate-list">${list(r.options).map(o=>`<article class="candidate-card"><h3>${esc(o.title||o.id)}</h3><p>${esc(o.shop||'')}</p><p>${esc(attributes(o.attributes||o.visible_attributes))}</p><p>${esc(o.price_text||'价格待核实')}</p><button class="secondary" data-choose-candidate="${esc(o.id)}" ${busy?'disabled':''}>选这款</button></article>`).join('')}</div>`:''}<div class="handoff-note"><label class="field-label" for="handoff-note">补充说明</label><textarea id="handoff-note" rows="2" maxlength="10000">${esc(note)}</textarea></div>${HandoffSupplement.render(state.supplements.get(key),{busy})}${r.type!=='choose_candidate'?`<button class="primary" id="continue-task" style="margin-top:15px" ${busy?'disabled':''}>${r.type==='clarify'?'提交补充并继续':'已完成，继续核对'}</button>`:''}</div>`}
-  function benefitPurchase(q){return {...C.purchase(q),offer_capture:q.purchase?.offer_capture}}
-  function conversationState(t=state.task){let saved=state.conversations.get(t?.id);if(!saved){saved={active:null,scroll:new Map(),follow:new Map(),signatures:new Map(),unseen:new Set()};state.conversations.set(t?.id,saved)}return saved}
-  function resultPages(t){
-    const rows=M.purchase(t),pages=rows.map((row,index)=>({key:row.side||row.platform||String(index),row,index,label:row.platformLabel}));
-    const guide=t.context?.guided||{},side=String(t.context?.runtime?.side||t.side||'source').toLowerCase();
-    const observed=hasResults(t);
-    if(!pages.some(page=>page.key===side)&&(observed||!terminal(t))){const platform=guide.platform||t.platform;pages.push({key:side,index:null,label:M.platformLabel(platform),preview:{...guide.purchase,observation_source:guide,platform,offer_capture:guide.purchase?.offer_capture||guide.offer_capture,offer_rules:list(guide.offer_rules),offer_ledger:list(guide.offers),missing_information:list(guide.offer_missing_information)}})}
-    if(!pages.length)pages.push({key:'status',index:null,label:M.platformLabel(t.platform)});
-    return pages;
-  }
-  function resultPage(page,t){
-    if(page.html!==undefined)return page.html;
-    const q=page.row,value=q?benefitPurchase(q):page.preview||{};
-    return C.renderProductHeader(page)+C.renderConclusion(value)+C.renderDossier(value,{quoteIndex:page.index});
-  }
-  function quotesView(t){
-    const pages=resultPages(t),saved=conversationState(t);for(const page of pages)page.html=resultPage(page,t);state.renderedPages={task:t,pages};if(!pages.some(page=>page.key===saved.active))saved.active=pages[0].key;
-    const selected=pages.findIndex(page=>page.key===saved.active),comparison=M.comparison(t);
-    const comparisonNote=comparison.comparable?'同款规格已核实':comparison.quotes.some(row=>!row.verified)?'部分金额待核实':'同款规格待确认';
-    return `<section class="task-conversation" data-ui-key="conversation:${esc(t.id)}" data-conversation-task="${esc(t.id)}" aria-label="本次比价对话"><div class="platform-tabs" role="tablist" aria-label="平台结果">${pages.map((page,index)=>`<button id="result-tab-${index}" role="tab" aria-selected="${index===selected}" aria-controls="result-panel-${index}" tabindex="${index===selected?0:-1}" class="${index===selected?'active':''}" data-result-page="${esc(page.key)}" data-platform="${esc(page.row?.platform||page.preview?.platform||'')}">${C.renderPlatformTab(page)}</button>`).join('')}</div><div class="conversation-pager"><div class="conversation-track" style="transform:translateX(-${selected*100}%)">${pages.map((page,index)=>`<section id="result-panel-${index}" role="tabpanel" aria-labelledby="result-tab-${index}" aria-hidden="${index!==selected}" ${index!==selected?'inert':''} class="platform-result" data-ui-key="panel:${esc(page.key)}" data-platform-key="${esc(page.key)}" data-platform="${esc(page.row?.platform||page.preview?.platform||'')}" tabindex="0"><div class="platform-result-content">${resultPage(page,t)}</div></section>`).join('')}</div><button class="conversation-new-content" data-action="result-latest" hidden>有新内容 ↓</button></div>${pages.length>1?`<div class="conversation-reading-hint">${esc(comparisonNote)} · 左右切换平台</div>`:''}</section>`;
-  }
-  function captureConversation(){
-    if(!['home','task'].includes(state.view)||!state.task)return;
-    const frame=$('app').querySelector('.task-conversation'),scroll=$('app').querySelector('.chat-scroll');
-    if(!frame||!scroll||frame.dataset.conversationTask!==state.task.id)return;
-    const saved=conversationState();
-    // Result panels share the conversation's sole vertical scroller. Keep a
-    // reading position per platform without creating nested scroll containers.
-    saved.scroll.set(saved.active,scroll.scrollTop);
-    if(!saved.follow.has(saved.active))saved.follow.set(saved.active,scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<60);
-  }
-  function syncConversation(){
-    if(!['home','task'].includes(state.view)||!state.task)return;const saved=conversationState(),pages=state.renderedPages?.task===state.task?state.renderedPages.pages:resultPages(state.task),selected=pages.findIndex(page=>page.key===saved.active);
-    const track=$('app').querySelector('.conversation-track');if(track)track.style.transform=`translateX(-${Math.max(0,selected)*100}%)`;
-    for(const button of $('app').querySelectorAll('[data-result-page]')){const active=button.dataset.resultPage===saved.active;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1}
-    for(const pane of $('app').querySelectorAll('.platform-result')){
-      const key=pane.dataset.platformKey,active=key===saved.active,page=pages.find(item=>item.key===key),signature=page?resultPage(page,state.task):'';
-      const changed=saved.signatures.has(key)&&saved.signatures.get(key)!==signature;
-      pane.inert=!active;pane.setAttribute('aria-hidden',String(!active));
-      if(changed&&(!active||state.chatFollow===false))saved.unseen.add(key);
-      saved.signatures.set(key,signature);
+  const root = document.getElementById('app');
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[c]);
+  const cart = window.CartCompare.create(escape);
+  let connected = false, last = '';
+  function render() {
+    if (!connected) return;
+    const html = cart.render();
+    if (last === html) return;
+    last = html;
+    const old = root.querySelector('#dp');
+    const previous = old?.dataset.page;
+    const offset = old?.querySelector('.dp-scroll')?.scrollTop || 0;
+    root.innerHTML = '<section class="page home-page cart-page">' + html + '</section>';
+    const next = root.querySelector('#dp');
+    if (previous === next.dataset.page) {
+      const scroll = next.querySelector('.dp-scroll');
+      if (scroll) scroll.scrollTop = offset;
     }
-    const position=$('app').querySelector('.result-page-position');if(position)position.textContent=`${Math.max(0,selected)+1} / ${pages.length}`;
-    $('app').querySelectorAll('.result-dots i').forEach((dot,index)=>dot.classList.toggle('active',index===selected));updateNewContent();
-    reveal?.mount({taskId:state.task.id,container:$('app'),activeKey:saved.active,completeExisting:state.presentExistingTaskId===state.task.id,stopped:['CANCELLED','CANCELED'].includes(state.task.status),onAppend:()=>followChat()});
   }
-  function updateNewContent(){const button=$('app').querySelector('.conversation-new-content');if(button){const saved=conversationState();button.hidden=!saved.unseen.has(saved.active)}}
-  function selectResult(key){
-    if(!state.task||!resultPages(state.task).some(page=>page.key===key))return;
-    captureConversation();const saved=conversationState(),scroll=$('app').querySelector('.chat-scroll');
-    const top=saved.scroll.get(key)??scroll?.scrollTop??0;
-    saved.active=key;state.chatFollow=saved.follow.get(key)===true;syncConversation();
-    if(scroll){scroll.scrollTop=top;state.chatScroll=scroll.scrollTop;}
-    saveChat();
-  }
-  function conversationStatus(t){
-    const request=M.invitation(t),paused=t.status==='PAUSED',error=['ERROR','FAILED'].includes(t.status),done=terminal(t),guide=t.context?.guided||{};
-    if(done&&!error)return '';
-    const title=paused?'本次比价已暂停':error?'这一步未完成':request?.title||({DEMAND:'正在整理需求',SEARCH:'正在搜索商品',CHOOSE:'等待你选择商品',DETAIL_OFFER:'正在读取优惠',USER_CART:'等待你加购并勾选',CART:'正在核对购物车金额'}[t.phase]||'正在处理当前步骤');
-    const message=paused?'继续时会保留已读取的结果。':t.status==='FAILED'?'本次结果已保留。可回到首页重新发起比价。':error?'可以从中断处重试，或打开悬浮助手手动完成当前步骤。':request?.instructions||guide.message||'无需操作，结果会在下方更新。';
-    return `<section class="conversation-status ${error?'is-error':''}" data-ui-key="status"><div><span class="status-dot"></span><strong>${esc(title)}</strong></div><p>${esc(message)}</p>${!done&&!paused&&request?.type==='guided_shop'||t.status==='ERROR'&&t.context?.guided?'<a class="textbtn" href="dealpilot://progress" data-native="progress">打开悬浮助手，手动接力</a>':''}</section>`;
-  }
-  function taskView(){return home();}
-  function prepareResultReveal(root){if(!root.querySelectorAll)return;for(const pane of root.querySelectorAll('.platform-result')){let n=0;for(const el of pane.querySelectorAll('h1,h2,h3,h4,p,.tag,strong,.offer-title,.policy-status,.small,.quote-facts,.checkout-note')){if(el.hasAttribute('data-reveal-key')||el.closest('button,a,summary,[data-reveal-key],[data-result-dossier]'))continue;if(el.childElementCount&&el.tagName!=='H1')continue;const text=el.textContent.trim();if(!text)continue;el.setAttribute('data-reveal-key','result:'+n++);el.setAttribute('data-reveal-text',text);}for(const block of pane.querySelectorAll('.result-hero,.quote-unverified,.offer-rule,.offer-top,.policy-row,.observation-row,.conversation-pending,.benefits-heading,.offer-rules,.conversation-policies,.observed-offers,.interpretation-section,.interpretation-row')){if(!block.closest('[data-result-dossier]')&&block.querySelector('[data-reveal-key]'))block.setAttribute('data-reveal-block','');}}}
-  function syncReplies(){const replies=$('app').querySelectorAll('.from-assistant'),last=replies[replies.length-1];if(!last||!state.task||!['home','task'].includes(state.view)){replyReveal?.suspend();return;}replyReveal?.mount({taskId:state.task.conversation?.id||state.task.id,container:$('app'),paneSelector:'.from-assistant',completeInactive:true,completeExisting:state.presentExistingTaskId===state.task.id,activeKey:last.dataset.platformKey,onAppend:()=>followChat()});}
-  function followChat(){const el=$('app').querySelector('.chat-scroll');if(el&&state.chatFollow!==false)el.scrollTop=el.scrollHeight;}
-  function bindChatScroll(){const el=$('app').querySelector('.chat-scroll');if(!el)return;if(!el._chatBound){el._chatBound=true;el.addEventListener('scroll',()=>{state.chatScroll=el.scrollTop;state.chatFollow=el.scrollHeight-el.clientHeight-el.scrollTop<60;if(state.taskId){state.chatPositions.set(state.taskId,{top:el.scrollTop,follow:state.chatFollow});const saved=conversationState();saved.scroll.set(saved.active,el.scrollTop);saved.follow.set(saved.active,state.chatFollow);if(state.chatFollow)saved.unseen.delete(saved.active);updateNewContent();}saveChat();},{passive:true});}if(state.restoredScroll!=null){el.scrollTop=state.restoredScroll;state.chatScroll=el.scrollTop;state.restoredScroll=null;}}
-  function leaveChat(){reveal?.suspend();replyReveal?.suspend();const el=$('app').querySelector('.chat-scroll');if(state.taskId)state.chatPositions.set(state.taskId,{top:el?.scrollTop??state.chatScroll??0,follow:state.chatFollow!==false});state.chatDrafts.set(state.taskId||'__home__',{draft:{...state.draft},uploads:[...state.uploads]});}
-  function syncDraftInput(){const input=$('demand');if(input&&input.value!==state.draft.text)input.value=state.draft.text;}
-  function restoreDraft(id){const saved=state.chatDrafts.get(id||'__home__');state.draft=saved?{...saved.draft}:{...state.draft,text:'',url:''};state.uploads=saved?[...saved.uploads]:[];syncDraftInput();}
-  async function newChat(){if(state.createPending||state.messagePending||state.messageUncertain||state.createUncertain)return toast('先确认当前消息的提交结果');const t=state.task;if(t&&!terminal(t)&&t.status!=='PAUSED'){await control({action:'pause'},t.id);if(state.taskId!==t.id)return;if(state.task?.status!=='PAUSED')return toast('任务尚未暂停，请确认后再新建对话');}leaveChat();state.sidebar=false;state.task=null;state.taskId=null;state.followConversation=null;++state.selection;restoreDraft(null);state.restoredScroll=0;state.chatFollow=true;state.legacy=true;go('home');H?.focus();toast(t?'已打开新对话，原任务已保留':'直接在下方输入新的购买需求');}
-
-  function saveChat(){try{window.sessionStorage?.setItem('dealpilot:chat-ui:v1',JSON.stringify({taskId:state.taskId,followConversation:state.followConversation,draft:state.draft,collapsed:[...state.collapsed],scroll:state.chatScroll||0,platform:state.task?conversationState().active:null}));}catch{}}
-  function restoreChat(){try{const saved=JSON.parse(window.sessionStorage?.getItem('dealpilot:chat-ui:v1')||'null');if(!saved)return;state.followConversation=saved.followConversation;if(typeof saved.taskId==='string')state.taskId=saved.taskId;if(saved.draft&&typeof saved.draft.text==='string'){state.draft={...state.draft,...saved.draft};state.chatDrafts.set(saved.taskId||'__home__',{draft:{...state.draft},uploads:[]});}state.collapsed=new Set(list(saved.collapsed));state.restoredScroll=Number(saved.scroll)||0;if(saved.taskId)state.chatPositions.set(saved.taskId,{top:state.restoredScroll,follow:false});if(!location.hash&&typeof saved.taskId==='string')history.replaceState(null,'',`#home?task=${encodeURIComponent(saved.taskId)}`);if(saved.taskId&&saved.platform)conversationState({id:saved.taskId}).active=saved.platform;}catch{}}
-  function render(force=false){
-    const key=JSON.stringify([state.view,state.legacy,state.online,state.error,state.task,(state.sidebar||state.view==='history')?state.tasks.map(t=>[t.id,t.revision,t.archived_at]):[],[...state.busy],[...state.uncertain],state.createPending,state.createUncertain,state.archived,state.native,state.uploads.length,state.sidebar,[...state.collapsed],state.messagePending,state.messageUncertain,state.pendingControl,state.draft.url,state.draft.requirements,state.batchMode,[...state.batchSelection],state.batchPending,state.batchProgress,clipboard?.current(state.draft)]);if(!force&&key===state.renderKey)return;
-    captureConversation();state.renderKey=key;
-    const app=$('app'),active=document.activeElement,focus=active?.id&&app.contains(active)?{id:active.id,start:active.selectionStart,end:active.selectionEnd}:null,scroll=!!app.querySelector('#dp')===cartHome()?app.querySelector('.scroll')?.scrollTop||0:0,opened=state.renderedTask===state.taskId?[...app.querySelectorAll('details[open]')].map(x=>x.getAttribute('data-ui-key')||x.querySelector('summary')?.textContent):[];
-    const banner=state.online===false?`<div class="status-strip" role="status" data-ui-key="connection-status">${esc(state.error)} <button data-action="refresh">重试</button></div>`:'';
-    const html=`<section class="page ${['home','task'].includes(state.view)?(cartHome()?'home-page cart-page':'home-page unified-chat-page'):''}">${banner}${['home','task'].includes(state.view)?home():state.view==='history'?historyView():state.view==='me'?me():taskView()}</section>`;
-    const template=document.createElement('template');if(template.content){template.innerHTML=html;prepareResultReveal(template.content);}
-    if(((state.view==='task'&&state.renderedTask===state.taskId)||(state.view==='home'&&app.querySelector('.home-page')))&&template.content&&app.firstElementChild){C.patchNode(app.firstElementChild,template.content.firstElementChild)}else {app.innerHTML=html;prepareResultReveal(app);}
-    state.renderedTask=['home','task'].includes(state.view)?state.taskId:null;
-    app.querySelector('.scroll')?.scrollTo({top:scroll,left:0,behavior:'instant'});for(const d of app.querySelectorAll('details'))if(opened.includes(d.getAttribute('data-ui-key')||d.querySelector('summary')?.textContent))d.open=true;
-    syncConversation();syncReplies();H?.mount();bindChatScroll();saveChat();for(const input of app.querySelectorAll('[data-task-select]')){input.checked=state.batchSelection.has(input.dataset.taskSelect);input.disabled=state.batchPending;}for(const el of app.querySelectorAll('.home-header,.chat-scroll,.home-dock'))el.inert=state.sidebar;if(!['home','task'].includes(state.view)||!hasResults(state.task)||state.collapsed.has(state.task?.id))reveal?.suspend();
-    if(focus&&!state.sidebar&&!$('sheet').open){const el=$(focus.id);if(el&&el!==document.activeElement){el.focus({preventScroll:true});try{el.setSelectionRange(focus.start,focus.end)}catch{}}}
-  }
-  function sheet(title,body){toggleHomeMenu(false);const el=$('sheet');state.restoreFocus=document.activeElement;el.innerHTML=`<section class="sheet"><div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${iconButton('close','close-sheet','关闭')}</div>${body}</section>`;if(!el.open)el.showModal();el.scrollTop=0}
-  function closeSheet(){$('sheet').close();state.restoreFocus?.isConnected&&state.restoreFocus.focus({preventScroll:true})}
-  const invKey=t=>`${t?.id||''}:${M.invitation(t)?.id||JSON.stringify(t?.manual_request||{})}`;
-  function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve({name:file.name,type:file.type,data:String(r.result).split(',')[1]});r.onerror=()=>reject(Error('无法读取图片：'+file.name));r.readAsDataURL(file)})}
-  function addFiles(files){let bytes=state.uploads.reduce((n,x)=>n+x.file.size,0);for(const file of files){if(state.uploads.length>=8){toast('最多添加 8 张图片');break}if(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>8*1024*1024||bytes+file.size>16*1024*1024){toast('图片支持 PNG、JPEG、WebP；每张不超过 8 MiB，合计不超过 16 MiB');continue}bytes+=file.size;state.uploads.push({file,url:URL.createObjectURL(file)})}render(true)}
-  async function createTask(){if(cartHome())return;if(state.task)return sendMessage();if(state.createPending||state.createUncertain||H?.isComposing())return;const d={...state.draft};if(!d.text.trim()&&!d.url&&!state.uploads.length){toast('先告诉我想买什么，或添加链接、图片');$('demand').focus();return}state.createPending=true;render(true);let submitted=false;try{const body={...d,conversation_mode:true,text:d.text.trim(),images:await Promise.all(state.uploads.map(x=>readFile(x.file)))};if(!body.url&&/^https?:\/\/\S+$/.test(body.text))body.url=safeLink(body.text)||'';if(body.url.length>4096){const error=Error('商品链接过长，请重新添加');error.confirmed=true;throw error}submitted=true;const t=await api('/api/tasks',{method:'POST',body});if(!t?.id)throw Error('提交结果尚未确认，请先查看记录');update(t);state.uploads.forEach(x=>URL.revokeObjectURL(x.url));state.uploads=[];if(state.draft.text===d.text){state.draft.text='';const input=$('demand');if(input?.value===d.text)input.value='';}if(state.draft.url===d.url)state.draft.url='';await selectTask(t.id);state.followConversation=t.id;if(state.pendingControl){const action=state.pendingControl;state.pendingControl=null;await control({action},t.id);}}catch(e){if(submitted&&!e.confirmed)state.createUncertain=true;toast(e.message);scheduleRefresh()}finally{state.createPending=false;render(true)}}
-  function clearSubmittedDraft(id,sentDraft,sentUploads=[]){
-    const urls=new Set(sentUploads.map(upload=>upload.url));
-    const clear=(draft,uploads)=>{if(draft.text===sentDraft.text)draft.text='';if(draft.url===sentDraft.url)draft.url='';return uploads.filter(upload=>!urls.has(upload.url));};
-    const saved=state.chatDrafts.get(id);
-    if(saved)saved.uploads=clear(saved.draft,saved.uploads);
-    if(state.taskId===id){state.uploads=clear(state.draft,state.uploads);syncDraftInput();}
-    for(const upload of sentUploads)URL.revokeObjectURL(upload.url);
-  }
-  async function sendMessage(){
-    const t=state.task;if(!t||state.messagePending||state.messageUncertain||state.createPending||H?.isComposing())return;
-    const sentDraft={...state.draft},sentUploads=[...state.uploads],text=[sentDraft.text.trim(),sentDraft.url].filter(Boolean).join('\n');
-    if(!text&&!sentUploads.length)return;
-    const request_id=globalThis.crypto?.randomUUID?.()||'message-'+Date.now()+'-'+Math.random().toString(36).slice(2),token=state.selection;
-    state.followConversation=t.id;state.messagePending={text,request_id,task_id:t.id};render(true);
-    let submitted=false,body;
-    try{
-      const images=await Promise.all(sentUploads.map(x=>readFile(x.file)));
-      if(state.deletedTaskIds.has(t.id))return;
-      body={text,images,request_id};submitted=true;
-      const reply=await api(`/api/tasks/${encodeURIComponent(t.id)}/messages`,{method:'POST',body});
-      if(state.deletedTaskIds.has(t.id))return;
-      if(!reply.task?.id)throw Error('消息提交结果尚未确认');
-      update(reply.task);clearSubmittedDraft(t.id,sentDraft,sentUploads);
-      if(token===state.selection&&state.taskId===t.id){state.messagePending=null;render(true);const el=$('app').querySelector('.chat-scroll');el?.scrollTo(0,el.scrollHeight);}
-    }catch(e){
-      if(!state.deletedTaskIds.has(t.id)){if(submitted&&!e.confirmed)state.messageUncertain={request_id,task_id:t.id,body,sentDraft,sentUploads};toast(e.message);}
-    }finally{if(state.messagePending?.request_id===request_id)state.messagePending=null;render(true);scheduleRefresh();}
-  }
-  async function control(payload,expectedTaskId=state.task?.id,expectedInvitationKey=null){const t=state.task;if(t?.id!==expectedTaskId||(expectedInvitationKey!==null&&invKey(t)!==expectedInvitationKey)){toast('已切换任务或当前步骤已更新，请重新确认');return}if(!t||t.archived_at||state.busy.has(t.id)||state.uncertain.has(t.id))return;const id=t.id,revision=t.revision||0;state.busy.add(id);render(true);try{const updated=await api(`/api/tasks/${encodeURIComponent(id)}/control`,{method:'POST',body:payload});update(updated);toast('已收到，正在更新进度')}catch(e){if(!e.confirmed)state.uncertain.set(id,{revision});toast(e.message)}finally{state.busy.delete(id);await refresh();render(true)}}
-  async function guided(choice,handoff){const t=state.task,inv=M.invitation(t);if(!inv||inv.id!==handoff||!webChoices(t).some(b=>b.id===choice)){toast('这一步已更新，请使用当前页面的操作');scheduleRefresh();return}const payload={action:'guided_step',choice,handoff_id:handoff};if(choice==='revise_demand'){payload.note=($('guided-correction')?.value||'').trim();if(!payload.note)return toast('请填写需要修改的商品、规格或平台');closeSheet()}await control(payload,t.id,invKey(t))}
-  async function legacy(action,option,expectedTaskId=state.task?.id){const t=state.task,r=M.invitation(t);if(!t)return;if(t.id!==expectedTaskId){toast('已切换任务，请在当前任务中重新确认');return;}const key=invKey(t),note=state.notes.get(key)||'',images=state.supplements.get(key)||[];let body={action,note};if(['choose','continue','direct_search'].includes(action)&&!r)return toast('当前请求已更新，请刷新后操作');if(action==='direct_search')body=ProductProposal.directSearchPayload($('direct-search-query')?.value,note);if(action==='choose'&&r.type==='choose_product_goal')body=ProductProposal.selectionPayload(r,option,note);else if(option)body.candidate_id=option;if(action==='continue'&&['clarify','choose_product_goal'].includes(r?.type)&&!note.trim()&&!images.length)return toast('请先补充说明或图片');if(action==='continue'&&images.length)body.images=await Promise.all(images.map(x=>readFile(x.file)));if(['finish_platform','compare_next'].includes(action))body.quote_id=t.context?.[String(t.side||'SOURCE').toLowerCase()+'_quote']?.id;await control(body,t.id,key)}
-  function picture(url,label){const safe=artifact(url);if(!safe)return '';const name=decodeURIComponent(new URL(safe,location.href).pathname.split('/').pop()),expired=list(state.task?.evidence_expired?.names).includes(name);return `<details><summary class="row-link">${esc(label)}${I('chevron')}</summary>${expired?'<p class="deleted-evidence-note">截图已过期，已读取信息保留。</p>':`<img loading="lazy" class="evidence-img" src="${esc(safe)}" alt="${esc(label)}">`}</details>`}
-  function offerImageLabel(frame,scope){const f=frame||{},cart=f.scope?.startsWith('cart:'),tab=f.tab_selection_verified===true&&['已享受优惠','可再享优惠','开通立享'].includes(f.tab);return (cart?'购物车优惠明细':tab?f.tab+' · 商品优惠':f.route?f.route+' · 优惠来源':'优惠来源（未关联页签）')+'截图'+(cart&&f.scope!==scope?'（上次核价）':'')}
-  function evidenceHtml(source){const s=source||{},add=s.add_evidence||{},selection=s.selection_observation||{},frames=[[add.selection_frame_ref||selection.frame_ref,'所选规格截图'],[add.receipt_frame_ref||add.frame_ref,'加购交接截图'],[s.cart_frame_ref,'购物车核价截图'],...list(s.cart_diagnostics).map(x=>[x.frame_ref,'核价待确认时的画面'])];return `${add.receipt?`<p>平台回执：${esc(add.receipt)}</p>`:''}${add.user_reported?'<p>已记录你自行加购。</p>':''}${frames.map(([ref,label])=>refUrl(ref)?picture(refUrl(ref),label):'').join('')}${list(s.offer_evidence).map(f=>picture(f.url,offerImageLabel(f,s.cart_offer_scope))).join('')}${s.offer_coverage_note?`<p>${esc(s.offer_coverage_note)}</p>`:''}${s.cart_offer_note?`<p>${esc(s.cart_offer_note)}</p>`:''}${s.offer_status==='pending'?'<p>优惠截图已保存，后台识别完成后会补充结果。</p>':''}${list(s.offer_unknowns).length?`<p>待核实：${esc(s.offer_unknowns.join('；'))}</p>`:''}`}
-  function quoteDetail(index){
-    const q=M.purchase(state.task)[index];if(!q)return;
-    const safePurchase={...benefitPurchase(q),baseline:{...q.purchase?.baseline,...(!q.verified?{status:'unverified'}:{})}};
-    const shown=new Set(),summary=PurchaseSummary.render(safePurchase,{renderEvidence:(ref,label)=>{const url=refUrl(ref);if(url)shown.add(url);return deletedEvidenceNames().includes(`screen-${ref}.png`)?'<p class="deleted-evidence-note">该来源截图已删除，已读取信息保留。</p>':picture(url,label)}});
-    const extraFrames=[...list(q.source?.offer_evidence),...list(safePurchase.missing_information).filter(g=>!g.blocks_cart_quote).flatMap(g=>list(g.evidence_refs).map(ref=>({ref})))];
-    const extra=extraFrames.map(frame=>{const url=artifact(frame.url)||refUrl(frame.ref);if(!url||shown.has(url))return '';shown.add(url);return picture(url,offerImageLabel(frame,q.source?.cart_offer_scope))}).filter(Boolean).join('');
-    const records={...q.source,offer_evidence:[],offer_coverage_note:'',offer_unknowns:[],cart_offer_note:'',offer_status:''};
-    sheet(`${q.platformLabel} · 购买依据`,`${deletedEvidenceNames().length?'<p class="deleted-evidence-note">部分截图已删除，已读取信息保留。</p>':''}${summary}${extra?`<details class="record-evidence"><summary>其他优惠截图</summary><p class="small">部分条款尚待核对，原图已保留。</p>${extra}</details>`:''}<details class="record-evidence"><summary>购物车与交接记录</summary>${evidenceHtml(records)||'<p>当前没有可展示的截图。</p>'}<p class="small">金额对应当时的勾选范围，最终费用以平台结算页面为准。</p></details>`);
-  }
-
-  function taskInput(){const t=state.task;if(!t)return;sheet('本次需求',`<p>${esc(t.input?.text||M.title(t))}</p>${t.input?.url?`<p class="link-text">${esc(t.input.url)}</p>`:''}<p>${esc(t.input?.requirements||'规格以购物 App 中的实际选择为准。')}</p><p class="small">${esc(date(t.created_at))}创建</p>`)}
-  function screenshotSheet(id){
-    if(state.task?.id!==id)return;const images=state.screenshotLists.get(id)||[],selected=state.screenshotSelections.get(id)||new Set();state.screenshotSelections.set(id,selected);
-    const valid=new Set(images.map(item=>item.name));for(const name of selected)if(!valid.has(name))selected.delete(name);
-    sheet('管理截图',`<p class="small">删除截图后，已读取的金额和优惠仍保留。</p>${images.length?`<div class="screenshot-selection-bar"><span id="screenshot-selected-count">已选 ${selected.size} 张</span><button class="textbtn" data-action="clear-screenshot-selection">取消选择</button><button class="textbtn danger" id="delete-selected-screenshots" data-action="delete-selected-screenshots" ${selected.size?'':'disabled'}>删除所选</button></div><div class="screenshot-grid">${images.map((item,index)=>{const url=artifact(item.url);return url?`<article class="screenshot-card"><label class="screenshot-choice"><input type="checkbox" data-screenshot-select="${esc(item.name)}" data-operation-task="${esc(id)}" ${selected.has(item.name)?'checked':''}>选择截图 ${index+1}</label>${picture(url,'截图 '+(index+1))}<button class="textbtn danger" data-delete-screenshot="${esc(item.name)}" data-operation-task="${esc(id)}">删除这张截图</button></article>`:''}).join('')}</div><button class="secondary danger" data-action="confirm-delete-screenshots" data-operation-task="${esc(id)}">删除全部 ${images.length} 张截图</button>`:'<div class="empty-state">没有保留的截图</div>'}`);
-  }
-  function updateScreenshotSelection(){const selected=state.screenshotSelections.get(state.task?.id)||new Set(),count=$('screenshot-selected-count'),button=$('delete-selected-screenshots');if(count)count.textContent=`已选 ${selected.size} 张`;if(button)button.disabled=selected.size===0}
-  async function screenshots(){
-    const id=state.task?.id;if(!id)return;const result=await api(`/api/tasks/${encodeURIComponent(id)}/screenshots`);if(state.task?.id!==id)return;
-    state.screenshotLists.set(id,list(result.screenshots));screenshotSheet(id);
-  }
-  function confirmDeleteScreenshots(id=state.task?.id,names=null){if(state.task?.id!==id)return;state.deletion={id,names};sheet(names?(names.length===1?'删除这张截图？':`删除选中的 ${names.length} 张截图？`):'删除全部截图？',`<p>截图删除后无法恢复。已读取的金额、优惠和任务记录仍保留。${!terminal(state.task)&&state.task.status!=='PAUSED'?'会先终止当前任务，避免继续生成截图。':''}</p><button class="primary danger" data-action="delete-screenshots">确认删除截图</button><button class="secondary" data-action="close-sheet">保留截图</button>`)}
-  function confirmDeleteTask(){const t=state.task;if(!t)return;state.deletion={id:t.id};sheet('删除本次记录？',`<p>将删除这次任务及其全部截图，无法恢复。${!terminal(t)&&t.status!=='PAUSED'?'当前任务会先终止。':''}</p><button class="primary danger" data-action="delete-task">删除记录与截图</button><button class="secondary" data-action="close-sheet">保留记录</button>`)}
-  async function deleteSaved(kind){
-    const intent=state.deletion,t=state.task;if(!intent||t?.id!==intent.id||state.busy.has(t.id)||state.uncertain.has(t.id))return;
-    const id=t.id;state.busy.add(id);closeSheet();render(true);
-    try{
-      if(!terminal(t)&&t.status!=='PAUSED')update(await api(`/api/tasks/${encodeURIComponent(id)}/control`,{method:'POST',body:{action:'cancel'}}));
-      const result=await api(`/api/tasks/${encodeURIComponent(id)}${kind==='screenshots'?'/screenshots':''}`,{method:'DELETE',...(kind==='screenshots'?{body:intent.names?{names:intent.names}:{all:true}}:{})});
-      if(kind==='screenshots'&&result.task?.id!==id||kind!=='screenshots'&&result.deleted_task_id!==id)throw new Error('删除结果尚未确认，请刷新记录后查看。');
-      if(kind==='screenshots'){if(result.task)update(result.task);toast('截图已删除，核价结果仍保留');if(state.taskId===id)await screenshots()}
-      else {const selected=state.taskId===id;removeTaskLocally(id);if(selected)go('history');toast('本次记录及截图已删除')}
-      state.deletion=null;
-    }catch(error){
-      if(error.status===409&&state.taskId===id)sheet(error.code==='deletion_incomplete'?'部分文件未能删除':'暂时无法删除',`<p>${esc(error.message)}</p><button class="primary" data-action="delete-${kind==='screenshots'?'screenshots':'task'}">重试删除</button><button class="secondary" data-action="close-sheet">稍后处理</button>`);
-      else toast(error.message);
-      if(!error.confirmed)state.uncertain.set(id,{revision:t.revision||0});
+  function accept(state) {
+    connected = state?.compareHome === true;
+    if (!connected) {
+      last = '';
+      root.innerHTML = '<div class="empty-state" role="status">正在连接手机购物车…</div>';
+      return;
     }
-    finally{state.busy.delete(id);await refresh();render(true)}
+    cart.accept(state);
+    render();
   }
-  function removeTaskLocally(id){
-    const task=state.tasks.find(t=>t.id===id);
-    state.deletedTaskIds.add(id);reveal?.forget(id);
-    const conversationId=task?.conversation?.id||id;
-    if(!state.tasks.some(t=>t.id!==id&&t.conversation?.id===conversationId))replyReveal?.forget(conversationId);
-    state.tasks=state.tasks.filter(t=>t.id!==id);state.conversations.delete(id);state.screenshotLists.delete(id);state.screenshotSelections.delete(id);state.chatPositions.delete(id);
-    const draft=state.chatDrafts.get(id);for(const upload of draft?.uploads||[])URL.revokeObjectURL(upload.url);state.chatDrafts.delete(id);
-    state.batchSelection.delete(id);state.uncertain.delete(id);
-    if(state.messagePending?.task_id===id)state.messagePending=null;
-    if(state.messageUncertain?.task_id===id)state.messageUncertain=null;
-    if(state.taskId===id){reveal?.suspend();replyReveal?.suspend();state.task=null;state.taskId=null;state.followConversation=null;++state.selection;restoreDraft(null);history.replaceState(null,'','#home');}
+  function route() {
+    // Old task URLs and notifications must never create or resume a shopping task.
+    const pages = new Map([['#history','records'], ['#me','me']]);
+    cart.action(pages.get(location.hash) || 'home');
+    render();
   }
-  function confirmBatchDelete(){
-    if(state.batchPending)return;
-    const selected=state.tasks.filter(t=>state.batchSelection.has(t.id));if(!selected.length)return;
-    state.batchIntent=selected.map(t=>t.id);
-    const active=selected.filter(t=>!terminal(t)).length;
-    sheet(`删除所选 ${selected.length} 项任务？`,`<p>这些任务及其全部截图将被删除，无法恢复。${active?`其中 ${active} 项尚未结束，将先停止再删除。`:''}</p><ul class="batch-delete-preview">${selected.slice(0,5).map(t=>`<li>${esc(M.title(t))}</li>`).join('')}</ul>${selected.length>5?`<p class="small">以及另外 ${selected.length-5} 项。</p>`:''}<button class="primary danger" data-action="delete-batch">确认删除 ${selected.length} 项</button><button class="secondary" data-action="close-sheet">保留任务</button>`);
-  }
-  async function deleteBatch(){
-    if(state.batchPending||!state.batchIntent?.length)return;
-    const ids=[...state.batchIntent],failed=[];let deleted=0;
-    state.batchPending=true;state.batchProgress=0;closeSheet();render(true);
-    for(const id of ids){
-      state.busy.add(id);
-      try{
-        let current;
-        try{current=await api(`/api/tasks/${encodeURIComponent(id)}`);}catch(e){if(e.status===404){removeTaskLocally(id);deleted++;continue;}throw e;}
-        if(!current||current.id!==id)throw Error('未能确认任务，请刷新后重试');
-        if(!terminal(current)){
-          const stopped=await api(`/api/tasks/${encodeURIComponent(id)}/control`,{method:'POST',body:{action:'cancel'}});
-          if(stopped?.id!==id||!terminal(stopped))throw Error('任务尚未停止，请稍后重试');
-          update(stopped);
-        }
-        let result;
-        try{result=await api(`/api/tasks/${encodeURIComponent(id)}`,{method:'DELETE'});}catch(e){
-          if(e.status===404){removeTaskLocally(id);deleted++;continue;}
-          if(!e.confirmed){try{await api(`/api/tasks/${encodeURIComponent(id)}`);}catch(check){if(check.status===404){removeTaskLocally(id);deleted++;continue;}}}
-          throw e;
-        }
-        if(result?.deleted_task_id!==id)throw Error('删除结果尚未确认，请刷新后重试');
-        removeTaskLocally(id);deleted++;
-      }catch(error){failed.push({id,message:error.message||'删除未完成'});}
-      finally{state.busy.delete(id);state.batchProgress++;render(true);}
+  function back(event) {
+    if (connected && cart.back()) {
+      event.preventDefault();
+      render();
     }
-    state.batchPending=false;state.batchIntent=null;state.batchSelection=new Set(failed.map(t=>t.id));
-    await refresh();render(true);saveChat();
-    if(failed.length)sheet('部分任务未删除',`<p>已删除 ${deleted} 项，另有 ${failed.length} 项保留，已为你保持选中。</p><p class="small">${esc([...new Set(failed.map(t=>t.message))].join('；'))}</p><button class="primary" data-action="confirm-batch-delete">重试未删除的任务</button><button class="secondary" data-action="close-sheet">稍后处理</button>`);
-    else toast(`已删除 ${deleted} 项任务及截图`);
   }
-  const actions = {
-    'batch-mode':()=>{if(state.batchPending)return;state.batchMode=!state.batchMode;state.batchSelection.clear();state.drawerActionRow=null;render(true)},
-    'batch-all':()=>{if(state.batchPending)return;const items=state.tasks.filter(t=>!!t.archived_at===state.archived);if(items.every(t=>state.batchSelection.has(t.id)))state.batchSelection.clear();else state.batchSelection=new Set(items.map(t=>t.id));render(true)},
-    'confirm-batch-delete':confirmBatchDelete,'delete-batch':deleteBatch,
-    home:()=>go('home'),history:()=>{state.sidebar=true;go('home')},me:()=>{state.sidebar=false;go('me')},refresh:async()=>{await refresh();toast(state.online?'已更新当前记录':'连接尚未恢复')},'show-active':()=>{if(state.batchPending)return;state.archived=false;state.batchSelection.clear();render(true)},'show-archived':()=>{if(state.batchPending)return;state.archived=true;state.batchSelection.clear();render(true)},upload:()=>{toggleHomeMenu(false);$('image-file').click()},'close-sheet':closeSheet,
-    'sidebar':()=>{state.sidebar=true;render(true)},'close-sidebar':()=>{state.sidebar=false;render(true)},
-    'new-chat':newChat,
-    'cart-view':button=>{if(cartHome()){cart.action(button.dataset.dest);render(true)}},
-    'open-legacy':()=>{cart?.action('dismiss');state.legacy=true;go('home')},
-    'compare-home':()=>{cart?.action('home');state.legacy=false;go('home')},
-    'collapse-task':()=>{const id=state.task?.id;if(state.collapsed.has(id))state.collapsed.delete(id);else {reveal?.suspend();state.collapsed.add(id);}render(true)},
-    'edit-message':async()=>{if(state.task&&!terminal(state.task)&&state.task.status!=='PAUSED')await control({action:'pause'});H?.focus();toast('在输入框补充需要修改的内容')},
-
-    'retry-message':async()=>{
-      const waiting=state.messageUncertain;if(!waiting||state.messagePending||state.taskId!==waiting.task_id)return;
-      state.messagePending={text:waiting.body.text,task_id:waiting.task_id,request_id:waiting.request_id};render(true);
-      try{const reply=await api(`/api/tasks/${encodeURIComponent(waiting.task_id)}/messages`,{method:'POST',body:waiting.body});
-        if(state.deletedTaskIds.has(waiting.task_id))return;
-        if(!reply.task?.id)throw Error('仍未确认消息提交结果');update(reply.task);
-        if(state.messageUncertain?.request_id===waiting.request_id)state.messageUncertain=null;
-        clearSubmittedDraft(waiting.task_id,waiting.sentDraft,waiting.sentUploads);
-      }catch(e){if(!state.deletedTaskIds.has(waiting.task_id))toast(e.message);}
-      finally{if(state.messagePending?.request_id===waiting.request_id)state.messagePending=null;render(true);scheduleRefresh();}
-    },
-    'resolve-message':async()=>{
-      const waiting=state.messageUncertain;if(!waiting)return;const result=await refresh();
-      if(state.deletedTaskIds.has(waiting.task_id))return;
-      if(result.taskFresh){const task=state.tasks.find(t=>t.id===waiting.task_id);
-        const found=list(task?.conversation?.turns).some(t=>t.request_id===waiting.request_id||t.id===waiting.request_id)||task?.conversation?.pending?.request_id===waiting.request_id;
-        if(found){if(state.messageUncertain?.request_id===waiting.request_id)state.messageUncertain=null;clearSubmittedDraft(waiting.task_id,waiting.sentDraft,waiting.sentUploads);render(true)}
-        else toast('服务中尚未找到这条消息，请稍后再次核对，避免重复执行。');
-      }
-    },
-    'row-menu':async button=>{await selectTask(button.dataset.id);actions['task-menu']()},
-    'row-archive':async button=>{await selectTask(button.dataset.id);actions['confirm-archive']()},
-    'row-delete':async button=>{await selectTask(button.dataset.id);confirmDeleteTask()},
-    'home-tools':()=>toggleHomeMenu(!state.homeMenu),
-    'choose-tool':()=>sheet('选择工具',`<button class="home-tool-choice" data-action="use-compare">${I('compare')}<span><strong>商品比价</strong><small>比较京东、淘宝的价格与优惠。</small></span>${I('check')}</button><p class="small">输入文字、商品链接或图片，即可开始本次比价。</p>`),
-    'use-compare':()=>{closeSheet();H?.focus()},
-    'ignore-product-link':()=>{clipboard?.dismiss();render(true)},
-    'reference-product-link':()=>{if(clipboardBusy())return;if(clipboard?.reference(state.draft)){saveChat();render(true);H?.focus();toast('已引用商品链接，购买要求已保留')}},
-    'clear-home-link':()=>{clipboard?.release(state.draft.url);state.draft.url='';saveChat();render(true)},
-    link:()=>sheet('添加商品链接',`<p>粘贴完整的商品网址。分享口令或其他文字可以放在首页的购买需求里。</p><label for="product-url">商品链接</label><input id="product-url" type="url" maxlength="4096" value="${esc(state.draft.url)}" placeholder="https://…"><button class="primary" data-action="save-link">保存链接</button><button class="secondary" data-action="remove-link">移除链接</button>`),
-    'save-link':()=>{const value=$('product-url').value.trim();if(value&&(value.length>4096||!safeLink(value)))return toast('请输入有效的 HTTP(S) 商品链接');if(value!==state.draft.url)clipboard?.release(state.draft.url);state.draft.url=value;closeSheet();saveChat();render(true)},'remove-link':()=>{clipboard?.release(state.draft.url);state.draft.url='';closeSheet();saveChat();render(true)},
-    preferences:()=>sheet('购买设置',`<label for="quantity">购买数量</label><input id="quantity" type="number" min="1" max="9999" step="1" value="${state.draft.quantity}"><label for="source-platform">先从哪个平台开始</label><select class="mobile-field" id="source-platform">${Object.entries(platforms).map(([v,l])=>`<option value="${v}" ${v===state.draft.source_platform?'selected':''}>${l}</option>`).join('')}</select><label for="requirements">规格与其他要求</label><textarea id="requirements" rows="3" maxlength="20000" placeholder="颜色、容量、型号等">${esc(state.draft.requirements)}</textarea><button class="primary" data-action="save-preferences">保存偏好</button>`),
-    'save-preferences':()=>{const n=Number($('quantity').value);if(!Number.isInteger(n)||n<1||n>9999)return toast('数量请填写 1–9999 的整数');state.draft.quantity=n;state.draft.source_platform=$('source-platform').value;state.draft.requirements=$('requirements').value.trim();closeSheet();render(true)},
-    revise:()=>{const t=state.task,inv=M.invitation(t);if(!inv)return;sheet('修改购买目标',`<p>写下需要调整的商品、规格、数量或平台。助手会重新整理，再交给你确认。</p><label for="guided-correction">需要修改什么</label><textarea id="guided-correction" rows="4" maxlength="2000">${esc(state.notes.get(invKey(t))||'')}</textarea><button class="primary" data-guided="revise_demand" data-invitation="${esc(inv.id)}">提交修改，重新整理</button>`)},
-    'task-menu':()=>{const t=state.task;if(!t)return;const disabled=state.busy.has(t.id)||state.uncertain.has(t.id)?'disabled':'';sheet('这次比价',`<p>${esc(M.title(t))}</p><button class="secondary" data-action="task-input">查看本次需求</button><button class="secondary" data-action="screenshots">管理已保存截图</button>${!terminal(t)&&t.status!=='PAUSED'&&!t.archived_at?`<button class="secondary" data-control="pause" data-control-task="${esc(t.id)}" ${disabled}>暂停本次比价</button>`:''}${canEnd(t)?`<button class="secondary" data-action="confirm-cancel" ${disabled}>结束本次任务</button>`:''}<button class="secondary" data-action="confirm-archive" ${disabled}>${t.archived_at?'恢复到列表':terminal(t)?'归档这次记录':'停止并归档'}</button><button class="secondary danger" data-action="confirm-delete-task" ${disabled}>删除记录与截图</button><a class="secondary" href="/api/tasks/${encodeURIComponent(t.id)}/export" download>导出本次记录</a><a class="secondary" href="/workbench.html#live?task=${encodeURIComponent(t.id)}">查看完整运行记录</a><button class="textbtn" data-action="refresh">刷新进度</button>`)},
-    'clear-screenshot-selection':()=>{state.screenshotSelections.set(state.task?.id,new Set());for(const input of $('sheet').querySelectorAll('[data-screenshot-select]'))input.checked=false;updateScreenshotSelection()},
-    'delete-selected-screenshots':()=>{const names=[...(state.screenshotSelections.get(state.task?.id)||[])];if(names.length)confirmDeleteScreenshots(state.task?.id,names)},
-    'task-input':taskInput,screenshots,'confirm-delete-task':confirmDeleteTask,'delete-task':()=>deleteSaved('task'),'delete-screenshots':()=>deleteSaved('screenshots'),
-    'confirm-delete-screenshots':button=>confirmDeleteScreenshots(button?.dataset.operationTask),
-    'result-details':()=>{const pages=resultPages(state.task),active=pages.find(page=>page.key===conversationState().active);if(active?.index!=null)quoteDetail(active.index);else actions['current-evidence']()},
-    'result-latest':()=>{const saved=conversationState();saved.follow.set(saved.active,true);saved.unseen.delete(saved.active);state.chatFollow=true;followChat();captureConversation();updateNewContent()},
-    'confirm-cancel':()=>{const t=state.task;if(!canEnd(t))return;sheet('结束本次任务？',`<p>助手将停止当前操作，已经采集的内容仍会保留。</p><button class="primary" data-control="cancel" data-control-task="${esc(t.id)}">结束并保留记录</button><button class="secondary" data-action="close-sheet">继续这次比价</button>`)},
-    'confirm-archive':()=>{if(state.task?.archived_at)return archive(true);sheet('归档这次记录？','<p>归档会停止尚未结束的任务。你可以从已归档列表恢复记录，恢复不会自动运行。</p><button class="primary" data-action="archive">确认归档</button><button class="secondary" data-action="close-sheet">暂不归档</button>')},archive:()=>archive(false),restore:()=>archive(true),
-    privacy:()=>sheet('记录与隐私','<p>任务与截图由当前手机本地服务保存。模型识别和联网搜索会按你配置的服务处理所提交的需求与画面。</p><p>任务右上角菜单可以删除截图，或删除记录及其全部截图。归档仅整理列表，不删除数据。</p>'),
-    'current-evidence':()=>sheet('已保存的优惠依据',evidenceHtml(state.task?.context?.guided)||'<p>尚无可显示的截图。</p>'),
-    'resolve-create':()=>sheet('确认没有创建成功？','<p>请先查看比价记录，避免重复创建。若没有本次需求，可以重新提交。</p><button class="primary" data-action="unlock-create">没有对应记录，重新提交</button><button class="secondary" data-action="history">先查看记录</button>'),
-    'unlock-create':()=>{state.createUncertain=false;closeSheet();go('home')},
-    'resolve-control':async()=>{const id=state.taskId;const result=await refresh();if(result.taskFresh&&id===state.taskId){state.uncertain.delete(id);render(true);toast('已重新读取。请根据当前步骤操作。')}else toast('当前任务尚未重新读取成功，请稍后再试。')}
-  };
-  async function archive(restore){const t=state.task;if(!t||state.busy.has(t.id))return;state.busy.add(t.id);closeSheet();try{update(await api(`/api/tasks/${encodeURIComponent(t.id)}/${restore?'restore':'archive'}`,{method:'POST',body:{}}));toast(restore?'已恢复到列表，尚未自动运行':'记录已归档');go('history')}catch(e){toast(e.message)}finally{state.busy.delete(t.id);await refresh()}}
-  const actionRuns=new Set();
-  function pressFeedback(button){if(!button||button.disabled)return;button.classList?.add('is-pressed');setTimeout(()=>button.classList?.remove('is-pressed'),180);}
-  function run(fn,button){const key=button?String(button.dataset?.action||button.dataset?.control||'action')+':'+String(button.dataset?.id||button.dataset?.controlTask||''):null;if(key&&actionRuns.has(key))return;pressFeedback(button);let result;try{result=fn();}catch(e){toast(e.message||String(e));return;}if(!result?.then)return result;if(key){actionRuns.add(key);button.setAttribute('aria-busy','true');button.disabled=true;}return Promise.resolve(result).catch(e=>toast(e.message||String(e))).finally(()=>{if(key){actionRuns.delete(key);button.removeAttribute?.('aria-busy');button.disabled=false;}});}
-
-  document.addEventListener('submit',e=>{if(e.target.id==='new-task'){e.preventDefault();run(createTask)}});
-  document.addEventListener('input',e=>{if(e.target.id==='demand'){const hadLink=!!clipboard?.current(state.draft);state.draft.text=e.target.value;if(hadLink!==!!clipboard?.current(state.draft))render();updateHomeSend();saveChat()}if(['handoff-note','guided-correction'].includes(e.target.id))state.notes.set(invKey(state.task),e.target.value);if(e.target.id==='direct-search-query')state.queries.set(invKey(state.task),e.target.value)});
-  document.addEventListener('change',e=>{if(e.target.dataset?.taskSelect){if(state.batchPending)return;const id=e.target.dataset.taskSelect;if(e.target.checked)state.batchSelection.add(id);else state.batchSelection.delete(id);render(true);return;}if(e.target.dataset?.screenshotSelect){const id=e.target.dataset.operationTask;if(id!==state.task?.id)return;const selected=state.screenshotSelections.get(id)||new Set();if(e.target.checked)selected.add(e.target.dataset.screenshotSelect);else selected.delete(e.target.dataset.screenshotSelect);state.screenshotSelections.set(id,selected);updateScreenshotSelection();return}if(e.target.id==='image-file'){addFiles(Array.from(e.target.files||[]));e.target.value=''}if(e.target.id==='handoff-images'){try{const k=invKey(state.task);state.supplements.set(k,HandoffSupplement.validate(e.target.files,state.supplements.get(k)));render(true)}catch(error){toast(error.message)}}});
-  document.addEventListener('click',e=>{pressFeedback(e.target.closest?.('button,a'));if(state.homeMenu&&!e.target.closest('.home-add-anchor'))toggleHomeMenu(false);const native=e.target.closest('[data-native]');if(native){if(!state.native&&!document.documentElement.dataset.nativeApp){e.preventDefault();toast('请在手机 App 中使用此入口。浏览器可以查看任务与记录。')}return}const a=e.target.closest('[data-action]');if(a&&!a.disabled){e.preventDefault();if((state.createPending||state.messagePending)&&a.dataset.action==='new-chat')return;if(state.createPending&&['upload','link','preferences','save-link','remove-link','save-preferences','clear-home-link','home-tools','choose-tool','use-compare'].includes(a.dataset.action))return;if(['home','history','me'].includes(a.dataset.action)&&$('sheet').open)closeSheet();run(()=>actions[a.dataset.action]?.(a),a);return}const page=e.target.closest('[data-result-page]');if(page)return selectResult(page.dataset.resultPage);const removeShot=e.target.closest('[data-delete-screenshot]');if(removeShot)return confirmDeleteScreenshots(removeShot.dataset.operationTask,[removeShot.dataset.deleteScreenshot]);const task=e.target.closest('[data-task]');if(task&&Date.now()<(state.ignoreRowClickUntil||0))return;if(task)return run(()=>selectTask(task.dataset.task),task);const g=e.target.closest('[data-guided]');if(g&&!g.disabled)return run(()=>guided(g.dataset.guided,g.dataset.invitation),g);const c=e.target.closest('[data-control]');if(c&&!c.disabled){const expected=c.dataset.controlTask||state.task?.id;closeSheet();return run(()=>legacy(c.dataset.control,undefined,expected),c)}const q=e.target.closest('[data-quote]');if(q)return quoteDetail(Number(q.dataset.quote));const remove=e.target.closest('[data-remove-upload]');if(remove){if(state.createPending)return;const i=Number(remove.dataset.removeUpload),u=state.uploads.splice(i,1)[0];if(u)URL.revokeObjectURL(u.url);return render(true)}const supplement=e.target.closest('[data-remove-supplement]');if(supplement){const k=invKey(state.task);state.supplements.set(k,(state.supplements.get(k)||[]).filter((_,i)=>i!==Number(supplement.dataset.removeSupplement)));return render(true)}const option=e.target.closest('[data-choose-product-goal],[data-choose-candidate]');if(option&&!option.disabled)return run(()=>legacy('choose',option.dataset.chooseProductGoal||option.dataset.chooseCandidate));if(e.target.closest('#direct-search-task'))return run(()=>legacy('direct_search'));if(e.target.closest('#continue-task'))return run(()=>legacy('continue'))});
-  document.addEventListener('pointerdown',event=>{if(document.activeElement===$('demand')&&event.target.closest?.('.home-tools button,.home-attachment button,.home-link button,.home-clipboard button'))event.preventDefault();const row=event.target.closest?.('.drawer-row');if(row&&!state.batchMode){state.rowSwipe={id:event.pointerId,x:event.clientX,y:event.clientY,row};return;}const pane=event.target.closest?.('.platform-result');if(!pane||event.pointerType==='mouse'||event.target.closest('button,a,input,textarea,select,summary'))return;state.swipe={id:event.pointerId,x:event.clientX,y:event.clientY,width:pane.clientWidth,taskId:state.taskId}});
-  document.addEventListener('pointercancel',()=>{state.swipe=null;state.rowSwipe=null});
-  document.addEventListener('pointerup',event=>{const row=state.rowSwipe;state.rowSwipe=null;if(row&&row.id===event.pointerId){const dx=event.clientX-row.x,dy=event.clientY-row.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){state.drawerActionRow={id:row.row.dataset.rowTask,offset:dx>0?68:-68};row.row.querySelector('.drawer-face').style.transform=`translateX(${dx>0?68:-68}px)`;state.ignoreRowClickUntil=Date.now()+300;}return;}const start=state.swipe;state.swipe=null;if(!start||start.id!==event.pointerId||start.taskId!==state.taskId)return;const pages=resultPages(state.task),current=pages.findIndex(page=>page.key===conversationState().active),next=C.swipeIndex(current,pages.length,event.clientX-start.x,event.clientY-start.y,start.width);if(next!==current)selectResult(pages[next].key)});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&cartHome()&&state.view==='home'&&cart.back()){event.preventDefault();render(true);return}if(event.key==='Escape'&&state.sidebar){event.preventDefault();state.sidebar=false;render(true);return;}if(event.key==='Escape'&&state.homeMenu&&!event.isComposing){event.preventDefault();toggleHomeMenu(false);return}const tab=event.target.closest?.('[data-result-page]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const pages=resultPages(state.task),current=pages.findIndex(page=>page.key===tab.dataset.resultPage),index=event.key==='Home'?0:event.key==='End'?pages.length-1:Math.max(0,Math.min(pages.length-1,current+(event.key==='ArrowRight'?1:-1)));event.preventDefault();selectResult(pages[index].key);$('result-tab-'+index)?.focus()});
-  document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement&&e.target.classList.contains('evidence-img')){const div=document.createElement('div');div.className='image-error';div.textContent='这张原始画面暂时无法读取，请检查连接后重新打开。';e.target.replaceWith(div)}},true);
-  $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet()});
-  window.addEventListener('dealpilot:open-task',e=>{const id=e.detail?.taskId;if(typeof id==='string'&&id.length>0&&id.length<=200)run(()=>selectTask(id))});
-  window.addEventListener('dealpilot:product-link',e=>receiveProductLink(typeof e.detail?.url==='string'?e.detail.url:''));
-  document.addEventListener('paste',e=>{if(e.target.id==='demand')receiveProductLink(e.clipboardData?.getData('text/plain')||'')});
-  window.addEventListener('dealpilot:native-state',e=>{
-    state.native=e.detail||window.dealpilotNativeState;
-    if(cart?.accept(state.native) && state.native?.compareHome) {
-      if($('sheet').open)closeSheet();
-      state.sidebar=false;state.legacy=false;state.view='home';
-    }
-    render(true);
+  root.addEventListener('click', event => {
+    const button = event.target.closest('[data-action="cart-view"]');
+    if (!button || button.disabled || !connected) return;
+    event.preventDefault();
+    cart.action(button.dataset.dest);
+    render();
   });
-  function applyHash(){const [v,q]=(location.hash||'').slice(1).split('?'),id=new URLSearchParams(q||'').get('task');if(['live','home'].includes(v)&&id){selectTask(id,v==='live');return}go(['home','history','me'].includes(v)?v:'home')}
-  window.addEventListener('hashchange',applyHash);
-  window.addEventListener('dealpilot:back',event=>{if(cartHome()&&state.view==='home'&&cart.back()){render(true);event.preventDefault()}else if(state.sidebar){state.sidebar=false;render(true);event.preventDefault()}else if(state.homeMenu){toggleHomeMenu(false);event.preventDefault()}else if($('sheet').open){closeSheet();event.preventDefault()}else if(state.view!=='home'){go(state.view==='task'?'history':'home');event.preventDefault()}else if(state.native?.compareHome&&state.legacy){actions['compare-home']();event.preventDefault()}});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){state.stream?.close();clearTimeout(state.streamRetry)}else{refresh();stream()}});
-  window.addEventListener('online',()=>{refresh();stream()});window.addEventListener('pagehide',()=>{saveChat();clearInterval(state.timer);state.stream?.close();clearTimeout(state.streamRetry)});window.addEventListener('pageshow',e=>{if(e.persisted){state.timer=setInterval(refresh,3500);refresh();stream()}});
-  H?.onCompositionChange(updateHomeSend);
-  restoreChat();applyHash();refresh();stream();state.timer=setInterval(refresh,3500);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') back(event); });
+  window.addEventListener('dealpilot:back', back);
+  window.addEventListener('dealpilot:native-state', event => accept(event.detail || window.dealpilotNativeState));
+  window.addEventListener('dealpilot:open-task', () => { cart.action('home'); render(); });
+  window.addEventListener('hashchange', route);
+  route();
+  accept(window.dealpilotNativeState);
 })();

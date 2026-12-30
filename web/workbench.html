@@ -16,14 +16,13 @@
   <a class="skip-link" href="#main-content">跳到主要内容</a>
   <div class="app-shell">
     <aside class="sidebar" aria-label="主导航">
-      <a class="brand" href="#new" aria-label="DealPilot Lab 首页">
+      <a class="brand" href="#live" aria-label="DealPilot Lab 首页">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M6 5h8.5a9 9 0 0 1 0 18H6V5Z" stroke="currentColor" stroke-width="2.5"/><path d="m11 14 3 3 8-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="brand-word">DealPilot <span>Lab</span><small>本地省钱工作台</small></span>
       </a>
       <div class="workspace-label">WORKSPACE <span class="local-pill">LOCAL</span></div>
       <nav class="nav-list">
-        <button class="nav-item active" data-view="new" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>新建任务</span><kbd>N</kbd></button>
-        <button class="nav-item" data-view="live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m9 8 7 4-7 4V8Z"/></svg><span>任务控制台</span><span class="nav-count" id="task-count">0</span></button>
+        <button class="nav-item active" data-view="live" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m9 8 7 4-7 4V8Z"/></svg><span>任务控制台</span><span class="nav-count" id="task-count">0</span></button>
         <button class="nav-item" data-view="events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="3" cy="6" r=".3"/></svg><span>事件与耗时</span></button>
         <button class="nav-item" data-view="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V5a1 1 0 0 1 1-1Z"/><path d="M4 16h15M8 8h7M8 11h5"/></svg><span>经验库</span><span class="nav-count" id="library-count">0</span></button>
       </nav>
@@ -40,48 +39,15 @@
 
     <div class="main-shell">
       <header class="topbar">
-        <div class="breadcrumbs"><span>工作台</span><span aria-hidden="true">/</span><strong id="view-label">新建任务</strong></div>
+        <div class="breadcrumbs"><span>工作台</span><span aria-hidden="true">/</span><strong id="view-label">任务控制台</strong></div>
         <div class="topbar-right"><span class="engine-status" id="engine-status">引擎状态待确认</span><button class="device-chip" id="device-chip" title="查看设备状态"><span class="status-dot pending" id="device-dot"></span><span id="device-label">检测设备</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 17h4"/></svg></button></div>
       </header>
       <main id="main-content" tabindex="-1">
         <div id="connection-banner" class="banner error hidden" role="status"></div>
 
-        <section id="view-new" class="view" aria-labelledby="new-title">
-          <div class="page-heading"><div><div class="eyebrow">NEW SAVINGS TASK</div><h1 id="new-title">新建省钱任务</h1><p>提供商品线索，在真实设备上核对同款、规格与购物车价格。</p></div><span class="quiet-tag"><span class="status-dot neutral"></span>本地运行</span></div>
-          <div class="new-layout">
-            <form id="task-form" class="panel input-panel">
-              <div class="panel-heading"><h2>商品与需求</h2><span class="small muted">文字、链接、图片至少填写一项</span></div>
-              <div class="form-section">
-                <label class="field-label" for="task-text">想比较什么 <span class="optional">可选</span></label>
-                <textarea id="task-text" name="text" rows="3" placeholder="商品名称、品牌、型号，或描述你要找的商品" maxlength="20000"></textarea>
-                <label class="field-label" for="task-url">商品链接 <span class="optional">可选</span></label>
-                <input id="task-url" name="url" type="url" placeholder="https://…" autocomplete="off" inputmode="url">
-                <label class="field-label" for="task-images">商品图片 <span class="optional">可选</span></label>
-                <div class="drop-zone" id="image-drop">
-                  <input type="file" id="task-images" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="upload-help">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>
-                  <strong>拖入图片，或<span>选择本地文件</span></strong>
-                  <p id="upload-help">PNG、JPG、WEBP · 最多 8 张，每张 8 MiB，总计 16 MiB 以内</p>
-                </div>
-                <div class="image-previews" id="image-previews" aria-live="polite"></div>
-              </div>
-              <div class="form-section secondary-fields">
-                <fieldset class="platform-field"><legend class="field-label">起始平台</legend><div class="segmented-control"><label><input type="radio" name="source_platform" value="AUTO" checked><span>自动判断</span></label><label><input type="radio" name="source_platform" value="JD"><span>京东</span></label><label><input type="radio" name="source_platform" value="TAOBAO_FAMILY"><span>淘宝 / 天猫</span></label></div></fieldset>
-                <div class="quantity-field"><label class="field-label" for="task-quantity">购买数量</label><input id="task-quantity" name="quantity" type="number" min="1" max="999" step="1" value="1" required></div>
-                <div class="requirements-field"><label class="field-label" for="task-requirements">规格与其他要求 <span class="optional">可选</span></label><textarea id="task-requirements" name="requirements" rows="2" placeholder="如颜色、容量、尺寸、套装内容，以及需要核对的优惠条件" maxlength="20000"></textarea></div>
-              </div>
-              <div class="form-footer"><p class="form-feedback" id="task-form-feedback" role="status">规格将以你在手机上的实际选择为准。</p><button class="button primary" id="submit-task" type="submit">创建并开始<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button></div>
-            </form>
-            <aside class="new-side">
-              <div class="panel process-panel"><div class="panel-heading"><h2>任务如何进行</h2><span class="index-label">01—04</span></div><ol class="process-list"><li><span>01</span><div><h3>识别需求，搜索商品</h3><p>依据本次输入，在设备上获取真实候选商品。</p></div></li><li><span>02</span><div><h3>由你确认候选与规格</h3><p>选好规格后点“下一步”，助手自动加购并打开购物车。由你勾选待结算商品，确认后助手核算并观测变化。</p></div></li><li><span>03</span><div><h3>分别核对两边报价</h3><p>记录购物车金额、数量与适用条件，保留画面证据。</p></div></li><li><span>04</span><div><h3>按可比口径给出结果</h3><p>同配置、同数量、同价格口径，条件优惠单独列出。</p></div></li></ol></div>
-              <div class="note-card"><span class="note-icon" aria-hidden="true">↳</span><div><h3>你始终掌握操作节奏</h3><p>可随时暂停或取消。遇到登录、验证或规格选择，完成手机操作后再明确继续。</p></div></div>
-            </aside>
-          </div>
-        </section>
-
-        <section id="view-live" class="view hidden" aria-labelledby="live-title">
+        <section id="view-live" class="view" aria-labelledby="live-title">
           <div class="page-heading"><div><div class="eyebrow">TASK CONSOLE</div><h1 id="live-title">任务控制台</h1><p id="live-subtitle">选择一个任务，查看设备画面、执行角色与省钱结果。</p></div><div class="heading-actions"><a id="task-export" class="button secondary hidden" href="#" download>导出记录</a><button class="button secondary" id="refresh-live">刷新</button></div></div>
-          <div id="live-empty" class="panel empty-state"><div class="empty-symbol">⌁</div><h2>还没有选择任务</h2><p>从左侧选择已有任务，或创建新的省钱任务。</p><button class="button primary" data-view="new">新建任务</button></div>
+          <div id="live-empty" class="panel empty-state"><div class="empty-symbol">⌁</div><h2>还没有选择任务</h2><p>从左侧选择已有任务，查看记录或导出资料。</p></div>
           <div id="live-content" class="hidden">
             <div class="panel task-overview"><div class="task-overview-top"><div class="task-title-wrap"><div class="task-kicker"><span id="live-task-id" class="mono"></span><span id="live-created" class="muted small"></span></div><h2 id="live-task-title"></h2></div><div class="task-controls"><span id="live-status"></span><button class="button secondary small-button hidden" id="pause-task">暂停</button><button class="button primary small-button hidden" id="resume-task">恢复运行</button><button class="button secondary small-button hidden" id="reselect-task">返回候选</button><button class="button danger-quiet small-button hidden" id="cancel-task">取消任务</button><button class="button secondary small-button" id="archive-task">清除任务</button></div></div><div class="task-meta" id="task-meta"></div><div class="phase-rail" id="phase-rail" aria-label="当前任务阶段"></div></div>
             <div class="console-layout">

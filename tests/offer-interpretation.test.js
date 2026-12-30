@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+
 const C = require('../web/conversation-results');
 const report = require('./fixtures/offer-interpretation-087.json');
 const fixture = () => C.purchase({source:structuredClone(report),platform:'JD',purchase:structuredClone(report.purchase)});
@@ -42,8 +42,6 @@ test('model and original strings cannot execute markup or source URLs',()=>{
 test('legacy records use the same conclusion surface without waiting for editorial output',()=>{
   const value=fixture(); delete value.interpretation;
   assert.match(C.renderConclusion(value),/offer-conclusion/); assert.match(C.renderConclusion(value),/6998\.00/); assert.doesNotMatch(C.renderConclusion(value),/查看原文|interpretation-source/);
-  const app=fs.readFileSync(require.resolve('../web/mobile-app.js'),'utf8');
-  assert.match(app,/C\.renderConclusion\(value\)/);
 });
 
 test('membership acquisition is grouped from cited evidence without moving existing-member coupons',()=>{

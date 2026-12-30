@@ -61,7 +61,6 @@
   const operation = (h,op,label,cls='dp-dark') => native('compare-'+op,label,cls,h.id);
   const linkContent = (title,sub,key,last=chevron) => `<span class="dp-link-icon">${icon(key,19)}</span><span class="dp-link-txt"><b>${title}</b>${sub?'<small>'+sub+'</small>':''}</span>${last}`;
   const link = (page,title,sub,key) => button(page,linkContent(title,sub,key),'dp-link');
-  const chat = (sub='') => `<button type="button" class="dp-link" data-action="open-legacy">${linkContent('对话选购',sub,'MessageCircle')}</button>`;
   const bar = (title,right='',back='back') => `<div class="dp-bar">${button(back,icon('ChevronLeft',23),'dp-icon','aria-label="返回"')}<b>${title}</b><div>${right}</div></div>`;
   const more = h => button('options:'+h.id,icon('Ellipsis',20),'dp-icon','aria-label="管理记录"');
   function tabs(page) {
@@ -80,7 +79,7 @@
     const perms = () => !n.accessibilityConnected ? ['accessibility','开启屏幕辅助','先开启屏幕辅助','用于读取你选中的规格、数量和合计。']
       : !n.overlayGranted ? [overlayCommand(),'允许上层显示','允许在其他应用上层显示','切到购物 App 时，仍然能点「比价」球。']
       : ['compare','开启悬浮比价','开启悬浮比价','进入购物车后，点「比价」球发起比价。'];
-    const stateHint = () => ({chat:'对话任务正在占用手机',queued:'有任务正在排队',running:'比价任务进行中'})[n.compareState]||'正在连接手机';
+    const stateHint = () => ({chat:'已有任务占用设备',queued:'有任务正在排队',running:'比价任务进行中'})[n.compareState]||'正在连接手机';
     const summary = h => `<div class="dp-summary">${artwork(h.source)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>`;
     function tile(h,mini=false) {
       const saved=mini?saving(h):'';
@@ -109,8 +108,8 @@
           'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
         title=stateHint();
-        body=n.compareState==='chat'?'先暂停对话任务，保留进度后即可比价。':n.compareState==='running'?'请在悬浮球或进度条查看当前任务。':'请等手机就绪后再打开购物车。';
-        actions=n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):'';
+        body=n.compareState==='chat'?'先暂停已有任务，保留进度后即可比价。':n.compareState==='running'?'请在悬浮球或进度条查看当前任务。':'请等手机就绪后再打开购物车。';
+        actions=n.compareState==='chat'?native('compare-pause','暂停已有任务','dp-dark'):'';
       }
       return `<section class="dp-launch ${canOpen()?'is-ready':''}">
         <span class="dp-arc"></span><img class="dp-tag" src="/assets/dew-tag.svg" alt="">
@@ -126,9 +125,6 @@
         ${button('permissions',`<i class="dp-dot ${ready()?'on':''}"></i>${status}${icon('Settings',16)}`,'dp-settings')}</div>
         <div class="dp-scroll dp-home">
         ${launch()}
-        <button type="button" class="dp-ask" data-action="open-legacy">
-          <svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3 2.4 7.5L20 13l-7.6 2.4L10 23l-2.4-7.6L0 13l7.6-2.5ZM19 1v6m-3-3h6M3 18v4m-2-2h4"/></svg>
-          输入商品名或链接，帮你选购${spread}${icon('ArrowRight',18)}</button>
         <div class="dp-section-bar"><h3>最近比价</h3>${button('records','全部记录'+chevron)}</div>
         <section class="dp-recent">${recent.map(h=>tile(h,true)).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+'完成比价后可在这里回看。</div>'}</section>
         </div>${tabs('home')}`;
@@ -178,8 +174,7 @@
     function privacy() {
       const sections=[['屏幕读取','比价会读取购物页面。商品行、搜索结果和规格面板的局部图会发给模型，用于识别商品和已选规格。'],
         ['加购和勾选','开始比价后默认允许加购同款或近似款，只勾选目标行。商品会保留在购物车，结束任务或删除记录不会撤销加购。'],
-        ['比价记录','这里展示本机的商品、规格、合计、核价时间和操作过程。归档可恢复到列表，不会自动继续操作。'],
-        ['对话选购','对话选购有单独的任务列表。你可以进入对话选购，在左上角查看和管理记录。']];
+        ['比价记录','这里展示本机的商品、规格、合计、核价时间和操作过程。归档可恢复到列表，不会自动继续操作。']];
       return `${bar('记录与隐私')}<div class="dp-scroll dp-privacy"><h2>你能决定每次操作</h2>
         ${sections.map(([t,p])=>`<h3>${t}</h3><p class="dp-copy">${p}</p>`).join('')}
         ${link('records','管理比价记录','归档、恢复或删除单条记录','Archive')}</div>`;
@@ -203,7 +198,7 @@
       const verify=h.status==='interrupted' && h.written===true;
       const resume=running?operation(h,'pause','暂停比价'):
         !ready()?button('permissions','去开启权限','dp-dark'):
-        n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):
+        n.compareState==='chat'?native('compare-pause','暂停已有任务','dp-dark'):
         blocked?native('runtime','检查运行状态','dp-dark'):operation(h,'resume',verify?'去'+sites[h.target]+'核对':'继续比价');
       return `${bar('当前任务')}<div class="dp-scroll dp-task">
         <div class="dp-hintline">${direction(h)}${spread}${statuses[h.status]}</div>
@@ -287,7 +282,7 @@
           <div class="dp-row"><b>任务与记录</b>${spread}${button('dismiss',icon('X',20),'dp-icon','aria-label="关闭侧栏"')}</div>
           ${current?liveTile(current):button(ready()?'home':'permissions',icon('Plus',17)+'新建比价','dp-dark')}
           <div class="dp-drawer-scroll">${items.map(h=>tile(h)).join('')||'<p class="dp-caption">还没有比价记录</p>'}</div>
-          ${link('records','比价记录','','History')}${chat()}${link('me','个人中心','','UserRound')}</section>`;
+          ${link('records','比价记录','','History')}${link('me','个人中心','','UserRound')}</section>`;
       }
       const h=sheet==='stop'?current:record();
       if(!h) return '';
