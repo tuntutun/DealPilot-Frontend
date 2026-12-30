@@ -78,8 +78,8 @@ class MainActivity : Activity() {
             ?: NativeActionPolicy.taskId(savedInstanceState?.getString("pendingTaskId"))
         savedWebState = savedInstanceState?.getBundle("workbenchState")
         window.setDecorFitsSystemWindows(false)
-        val surface = 0xFFFFF9F5.toInt()
-        val coral = 0xFFC93D33.toInt()
+        val surface = 0xFFF8FAFB.toInt()
+        val jade = 0xFF086E6A.toInt()
         window.statusBarColor = surface
         window.navigationBarColor = surface
         window.isNavigationBarContrastEnforced = false
@@ -186,19 +186,19 @@ class MainActivity : Activity() {
             setBackgroundColor(surface)
         }
         startup.addView(TextView(this).apply {
-            text = "DealPilot"; textSize = 28f; setTextColor(coral)
+            text = "DealPilot"; textSize = 28f; setTextColor(jade)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         startupState = TextView(this).apply {
             text = "正在准备你的购物助手…"; textSize = 15f
-            setTextColor(0xFF745F59.toInt()); gravity = Gravity.CENTER
+            setTextColor(0xFF547272.toInt()); gravity = Gravity.CENTER
             setPadding(0, 18.dp(), 0, 24.dp())
         }.also { startup.addView(it) }
         startupActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fun recoveryButton(label: String, action: () -> Unit) = Button(this).apply {
             text = label; textSize = 15f; isAllCaps = false
             setTextColor(android.graphics.Color.WHITE)
-            background = GradientDrawable().apply { setColor(coral); cornerRadius = 10.dp().toFloat() }
+            background = GradientDrawable().apply { setColor(jade); cornerRadius = 10.dp().toFloat() }
             setOnClickListener { action() }
         }
         startupActions.addView(recoveryButton("重新连接") { loadWorkbench() }, LinearLayout.LayoutParams(-1, 52.dp()).apply { bottomMargin = 12.dp() })

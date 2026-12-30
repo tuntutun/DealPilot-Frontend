@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkCartNavigation} from './cart-navigation.mjs';
 import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -25,7 +26,7 @@ const server=createServer(async(req,res)=>{
     if(!filename.startsWith(root+path.sep))throw Error('Path outside web root');
     let data=await readFile(filename);
     res.setHeader('cache-control','no-store');
-    res.setHeader('content-type',filename.endsWith('.svg')?'image/svg+xml':filename.endsWith('.css')?'text/css':filename.endsWith('.js')?'application/javascript':'text/html');
+    res.setHeader('content-type',filename.endsWith('.webp')?'image/webp':filename.endsWith('.svg')?'image/svg+xml':filename.endsWith('.css')?'text/css':filename.endsWith('.js')?'application/javascript':'text/html');
     res.end(data);
   }catch{res.writeHead(404);res.end('not found');}
 });
@@ -96,8 +97,8 @@ try{
     assert.equal(await page.locator('[data-native="compare-tmall"]').count(),0);
     assert.equal(await page.locator('.dp-tag,.dp-wordmark img').evaluateAll(imgs=>imgs.length===2 && imgs.every(i=>i.naturalWidth>0)),true);
     assert.equal(await page.getByText('查优惠').count(),0);
-    assert.equal(await page.locator('.dp-tag').getAttribute('src'),'/assets/dew-tag.svg');
-    assert.equal(await page.locator('.dp-nav .on').evaluate(el=>getComputedStyle(el).color),'rgb(201, 61, 51)');
+    assert.equal(await page.locator('.dp-tag').getAttribute('src'),'/assets/cart-bag.webp');
+    assert.equal(await page.locator('.dp-nav .on').evaluate(el=>getComputedStyle(el).color),'rgb(8, 110, 106)');
     await noOverflow();await shot('cart-first');
     await openCartView('guide');
     const steps=await page.locator('.dp-scroll').innerText();
@@ -116,6 +117,8 @@ try{
     assert.equal(await page.locator('[data-action="open-legacy"],#new-task,textarea,input').count(),0);
     await androidBack();
   });
+  await check('filters, reading positions, evidence drag and edge navigation',()=>
+    checkCartNavigation({page,mode,row,openCartView,androidBack,settle,shot}));
   await check('native comparison records, task controls and archive, restore and delete stay bound to the displayed id',async()=>{
     await mode({compareRecords});
     await noOverflow();await shot('cart-home');
@@ -147,8 +150,8 @@ try{
     await mode({compareRecords,compareRoute:'result:'+row.id});
     assert.equal(await page.locator('#dp h2').innerText(),row.summary);
     assert.equal(await page.locator('.dp-saving small').innerText(),'京东便宜');
-    assert.equal(await page.locator('#dp').evaluate(el=>getComputedStyle(el).color),'rgb(48, 35, 32)');
-    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(201, 61, 51)');
+    assert.equal(await page.locator('#dp').evaluate(el=>getComputedStyle(el).color),'rgb(16, 36, 36)');
+    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(184, 248, 220)');
     await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
     for(const side of ['source','target']) {
       await openCartView('snapshot:'+side);await assertCommand(side,row.id);
