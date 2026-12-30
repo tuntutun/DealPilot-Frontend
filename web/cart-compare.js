@@ -52,7 +52,29 @@
   const logo = (p,small=false) => `<span class="site ${p==='jd'?'jd':'tb'} ${small?'small':''}" aria-hidden="true">${({tb:'淘',jd:'JD',tm:'淘'})[p]}</span>`;
   const direction = h => `<span class="route">${logo(h.source,true)}${sites[h.source]}${icon('ArrowRight',14)}${h.target?logo(h.target,true)+sites[h.target]:"平台未记录"}</span>`;
   const artwork = p => `<span class="dp-mini-art" aria-hidden="true">${icon('Package',31)}${logo(p,true)}</span>`;
-  const brand = '<img src="/assets/dew-bag.svg" alt="">';
+  const brand = '<img src="/assets/cart-logo.svg" alt="">';
+  // Stored rows contain no product photos. Illustrations denote a category only.
+  function picture(h) {
+    const title=name(h);
+    const category=/耳机|耳麦|headphones/i.test(title)?1:/鞋/.test(title)?2:
+      /手机|iphone|小米\s*1[34567]|pixel\s*\d|galaxy\s*s/i.test(title)?0:null;
+    const art=category===null?icon('Package',34):
+      `<svg viewBox="0 0 180 200"><use href="/assets/cart-categories.svg#p${category}"/></svg>`;
+    return `<span class="dp-mini-art dp-category" data-art="${h.id}" aria-hidden="true">${art}</span>`;
+  }
+  const filters={all:'全部',same:'同款',near:'平替',pending:'待核实'};
+  function category(h) {
+    if (comparable(h)) return 'same';
+    return !h.legacy && h.status==='done' && h.exact===false && hasPrice(h.first) &&
+      hasPrice(h.second) && validCount(h.qty) && h.first.qty===h.qty && h.second.qty===h.qty &&
+      /近似款|平替|规格或款式有差异/.test(h.summary||'')?'near':'pending';
+  }
+  function prices(h,mini) {
+    const pair=[[h.source,h.first],[h.target,h.second]].filter(([site,q])=>sites[site] && hasPrice(q));
+    if (mini && saving(h)) pair.sort((a,b)=>a[1].cents-b[1].cents);
+    const visible=mini && category(h)!=='near'?pair.slice(0,1):pair;
+    return '<span class="dp-prices">'+visible.map(([site,q])=>`<span aria-label="${sites[site]} ${money(q.cents)}">${logo(site,true)}${money(q.cents)}</span>`).join('')+'</span>';
+  }
   const chevron = icon('ChevronRight',16,'dp-next');
   const spread = '<span class="spread"></span>';
   const button = (destination,label,cls='',attrs='') => `<button type="button" class="${cls}" data-action="cart-view" data-dest="${destination}" ${attrs}>${label}</button>`;
@@ -71,6 +93,8 @@
 
   function create(esc) {
     let n={}, current=null, rows=[], page='home', stack=[], sheet='', detail='', archived=false, guideIndex=-1;
+    let filter='all';
+    const motion=typeof document==='undefined'?null:cartMotion();
     const record = () => rows.find(h=>h.id===detail);
     const ready = () => n.accessibilityConnected===true && n.overlayGranted===true && n.compareEnabled===true;
     const canOpen = () => ready() && n.compareState==='ready' && !current;
@@ -84,10 +108,13 @@
     const summary = h => `<div class="dp-summary">${artwork(h.source)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>`;
     function tile(h,mini=false) {
       const saved=mini?saving(h):'';
-      if(saved) return button('result:'+h.id,`${artwork(h.source)}<span class="dp-capt"><b>${esc(name(h))}</b>
-        <small>${esc(specText(h,h.unit))}</small></span>${saved}`,'dp-tile dp-tile-home');
-      return button('result:'+h.id,`${artwork(h.source)}<span class="dp-capt"><b>${esc(name(h))}</b><small>${esc(specText(h,h.unit)||statuses[h.status])}</small><span class="dp-difference">${esc(verdict(h))}</span></span>
-        <span class="dp-age">${when(h.updated||h.started)}${chevron}</span>`,'dp-tile'+(mini?' dp-tile-home':''));
+      const kind=category(h);
+      const text=kind==='near'?'平替 · 分别查看价格':verdict(h);
+      return button('result:'+h.id,`${picture(h)}<span class="dp-capt"><b>${esc(name(h))}</b>
+        <small>${esc(specText(h,h.unit)||statuses[h.status])}</small>${prices(h,mini)}
+        ${saved?'':'<span class="dp-difference">'+esc(text)+'</span>'}</span>
+        ${saved||'<span class="dp-age">'+when(h.updated||h.started)+chevron+'</span>'}`,
+        'dp-tile'+(mini?' dp-tile-home':''));
     }
     const liveTile = h => button('task',`${artwork(h.source)}<span class="dp-capt"><b>${statuses[h.status]} · ${esc(name(h))}</b><small>${esc(h.reason||h.progress)}</small><span class="dp-difference">查看当前任务</span></span>${chevron}`,'dp-tile dp-live');
 
@@ -103,9 +130,9 @@
         body=copy;
         actions=native(command,label,'dp-dark');
       } else if(canOpen()) {
-        title='购物车比价';
-        body='勾选一行，点悬浮球比价。';
-        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'</b>'+(p==='tb'?'<small>含天猫</small>':'')+chevron,'dp-store','',
+        title='同款哪边<br>更便宜？';
+        body='比到手价，也帮你找平替';
+        actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'购物车</b>'+icon('ArrowRight',14),'dp-store','',
           'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
         title=stateHint();
@@ -113,9 +140,8 @@
         actions=n.compareState==='chat'?native('compare-pause','暂停对话任务','dp-dark'):'';
       }
       return `<section class="dp-launch ${canOpen()?'is-ready':''}">
-        <span class="dp-arc"></span><img class="dp-tag" src="/assets/dew-tag.svg" alt="">
+        <span class="dp-arc"></span><img class="dp-tag" src="/assets/cart-bag.webp" alt="">
         <div class="dp-status" role="status"><h2>${title}</h2><p>${body}</p></div>
-        ${button('guide','怎么比价'+chevron,'dp-how')}
         ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}
         ${n.compareNotice?'<p class="dp-notice">'+esc(n.compareNotice)+'</p>':''}</section>`;
     }
@@ -123,7 +149,8 @@
       const recent=rows.filter(h=>!h.archived).slice(0,3);
       const status=ready()?'悬浮球已开启':'悬浮球待设置';
       return `<div class="dp-top">${button('drawer',brand+'<strong>DealPilot</strong>','dp-wordmark','aria-label="打开任务侧栏"')}${spread}
-        ${button('permissions',`<i class="dp-dot ${ready()?'on':''}"></i>${status}${icon('Settings',16)}`,'dp-settings')}</div>
+        ${button('guide',icon('BookOpen',20),'dp-icon','aria-label="使用指南"')}
+        ${button('permissions',icon('Settings',20)+(ready()?'':'<i class="dp-dot"></i>'),'dp-icon dp-settings','aria-label="权限设置，'+status+'"')}</div>
         <div class="dp-scroll dp-home">
         ${launch()}
         <button type="button" class="dp-ask" data-action="open-legacy">
@@ -186,13 +213,15 @@
     }
 
     function records() {
-      const items=rows.filter(h=>!!h.archived===archived);
-      const live=!archived && current;
-      return `${bar('比价记录','','home')}
-        <div class="dp-record-tabs">${button('active','我的比价',!archived?'on':'',`aria-pressed="${!archived}"`)}${button('archived','已归档',archived?'on':'',`aria-pressed="${archived}"`)}</div>
+      const items=rows.filter(h=>!!h.archived===archived && (filter==='all'||category(h)===filter));
+      const live=!archived && current && ['all','pending'].includes(filter);
+      return `<div class="dp-record-title"><h2>${archived?'已归档':'比价记录'}</h2>${spread}
+        ${button(archived?'active':'archived',icon(archived?'ArchiveRestore':'Archive',16)+(archived?'返回记录':'已归档'))}</div>
+        <div class="dp-record-tabs">${Object.entries(filters).map(([id,label])=>
+          button('filter:'+id,label,filter===id?'on':'',`aria-pressed="${filter===id}"`)).join('')}</div>
         <div class="dp-scroll dp-record-list">${live?liveTile(current):''}
         ${items.map(h=>`<div class="dp-record"><div class="dp-row">${direction(h)}${spread}${more(h)}</div>${tile(h)}</div>`).join('')}
-        ${!items.length&&!live?`<div class="dp-none">${icon('Archive',30)}还没有${archived?'已归档的':''}比价记录</div>`:''}
+        ${!items.length&&!live?`<div class="dp-none">${icon('Archive',30)}还没有${filter==='all'?(archived?'已归档的':''):filters[filter]}比价记录</div>`:''}
         </div>${tabs('records')}`;
     }
     function task(h) {
@@ -235,16 +264,17 @@
         canOpen()?operation(h,'repeat',h.modelKnown && list(h.specs).length?'按此规格再比':'重新确认规格'):button('home','返回比价首页','dp-dark');
       const explanation=h.detail||h.reason;
       const amount=saving(h);
-      return `${bar('比价详情',more(h))}<div class="dp-scroll dp-result">
+      return `<div class="dp-edge" aria-hidden="true"></div>${bar('比价结果',more(h))}<div class="dp-scroll dp-result">
         <section class="dp-result-head">
         <div class="dp-verdict${amount && money(h.savingCents).length>6?' dp-wide-price':''}">
         ${amount || '<h2>'+esc(verdict(h))+'</h2>'}
-        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'同款同规格':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
+        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'已核价':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
         </div>
-        ${amount?'<img class="dp-reward" src="/assets/dew-tag.svg" alt="">':''}
+        ${picture(h)}
         </section>
         <section class="dp-result-info">
-        ${summary(h)}
+        <div class="dp-summary"><div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div>${spread}
+          <span class="dp-kind">${both?'同款同规格':filters[category(h)]}</span></div>
         ${amount?'<h2 class="dp-verified">'+esc(verdict(h))+'</h2>':''}
         ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
         ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
@@ -257,13 +287,17 @@
       const a=h.first?.cents,b=h.second?.cents;
       const breakdown=comparable(h)?sites[h.source]+' '+money(a)+' · '+sites[h.target]+' '+money(b):'仅列出已确认的价格，不推算价差。';
       const entries=list(h.events).filter(Boolean);
-      return `${bar('核价依据与过程')}<div class="dp-scroll dp-process">
+      return `<div class="dp-underlay" inert aria-hidden="true">${result(h)}</div>
+        <div class="dp-shade" data-action="cart-view" data-dest="back"></div>
+        <section class="dp-evidence" role="dialog" aria-label="核价依据与过程" aria-modal="true">
+        <div class="dp-grip"><b>核价依据与过程</b>${spread}${button('back',icon('X',20),'dp-icon','aria-label="关闭核价依据"')}</div>
+        <div class="dp-scroll dp-process">
         <div class="dp-policy"><b>${esc(verdict(h))}</b><p>${breakdown}</p></div>
         <h3>本次操作${Number.isSafeInteger(h.calls)?' · 模型调用 '+h.calls+' 次':''}</h3>
         ${entries.map(entry=>`<div class="dp-event"><div class="dp-event-meta"><small>${when(entry.time,true)}</small>${['tb','jd','tm'].includes(entry.site)?sites[entry.site]:''}
           ${entry.kind?`<i class="${String(entry.kind).startsWith('模型')?'ai':''}">${esc(entry.kind==='legacy'?'旧版':entry.kind)}</i>`:''}</div>
           <strong>${esc(entry.title)}</strong>${entry.note?'<p>'+esc(entry.note)+'</p>':''}</div>`).join('')||'<p class="dp-copy">未记录更多过程。</p>'}
-        <p class="dp-caption">任务 ${h.id.slice(0,10)}</p></div>`;
+        <p class="dp-caption">任务 ${h.id.slice(0,10)}</p></div></section>`;
     }
     function snapshot(h) {
       const source=page==='source',q=source?h.first:h.second,p=h[page];
@@ -327,7 +361,9 @@
     }
     function action(value) {
       const [cmd,arg]=String(value).split(':');
+      if(cmd===page && !sheet && ['home','me','records'].includes(page)) { motion?.toTop(); return; }
       switch(cmd) {
+        case 'filter': if (page==='records' && Object.prototype.hasOwnProperty.call(filters,arg)) filter=arg; break;
         case 'back': back(); break;
         case 'dismiss': sheet=''; break;
         case 'drawer': sheet='drawer'; break;
@@ -355,8 +391,9 @@
       const old=current;
       current=pending(n.compareCurrent)?n.compareCurrent:null;
       const route=n.compareRoute;
-      if(route==='records') { action('records'); return true; }
+      if(route==='records') { filter='all'; action('records'); return true; }
       if(typeof route==='string' && route.startsWith('result:') && rows.some(h=>h.id===route.slice(7))) {
+        filter='all';
         action('records');
         action(route);
         archived=!!record()?.archived;
@@ -378,10 +415,152 @@
       const h=page==='task'?current:record();
       if(!h && ['task','result','process','source','target'].includes(page)) go('home');
       const overlay=sheet?modal():'';
-      return `<div id="dp" data-page="${page}" data-ui-key="cart-${page}">
+      const key=page==='records'?[page,filter,archived].join(':'):h&&['result','source','target','process'].includes(page)?page+':'+h.id:page;
+      motion?.beforePaint(page,key,detail);
+      return `<div id="dp" data-scroll-key="${key}" data-page="${page}" data-ui-key="cart-${page}">
         <div class="dp-content" ${overlay?'inert':''}>${views[page](h)}</div>${overlay}</div>`;
     }
     return {action,back,accept,render};
   }
+  // Rendering stays synchronous. Navigation never dispatches a native command.
+  function cartMotion() {
+    const positions=new Map(), tabs=['home','records','me'];
+    const active=new Set();
+    const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const scroller=root=>root?.querySelector(root.dataset.page==='process'?'.dp-process':'.dp-scroll');
+    const root=()=>document.getElementById('dp');
+    const ease='cubic-bezier(.22,.74,.16,1)';
+    let sequence=0, drag=null, returning=false;
+
+    function animate(el,frames,ms) {
+      if(!el?.animate || reduced()) return;
+      const a=el.animate(frames,{duration:ms,easing:ease});
+      active.add(a);
+      a.finished.then(()=>active.delete(a),()=>active.delete(a));
+    }
+    function beforePaint(page,key,id) {
+      const old=root(), from=old?.dataset.page, previous=old?.dataset.scrollKey;
+      const seq=++sequence;
+      const scroll=scroller(old);
+      if(previous && scroll) positions.set(previous,scroll.scrollTop);
+      if(positions.size>80) positions.delete(positions.keys().next().value);
+      const between=page==='result' && tabs.includes(from) || from==='result' && tabs.includes(page);
+      const selector='[data-art="'+id+'"]';
+      const start=between && id?old.querySelector(selector)?.getBoundingClientRect():null;
+      const finishDrag=returning;
+      returning=false;
+      queueMicrotask(()=>{
+        const next=root();
+        if(seq!==sequence || next?.dataset.scrollKey!==key) return;
+        const list=scroller(next);
+        if(list) list.scrollTop=positions.get(key)||0;
+        if(page==='process') {
+          const prior=next.querySelector('.dp-underlay .dp-result');
+          if(prior) prior.scrollTop=positions.get('result:'+id)||0;
+          if(from!=='process') next.querySelector('.dp-grip button')?.focus({preventScroll:true});
+        }
+        if(previous===key || !from) return;
+        drag=null;
+        active.forEach(a=>a.cancel());
+        active.clear();
+        if(finishDrag || reduced()) return;
+        if(page==='process') {
+          animate(next.querySelector('.dp-evidence'),[{transform:'translateY(88%)'},{transform:'none'}],295);
+          animate(next.querySelector('.dp-shade'),[{opacity:0},{opacity:1}],210);
+          return;
+        }
+        const target=start && next.querySelector(selector);
+        if(target && start.width>0) {
+          const end=target.getBoundingClientRect(), box=next.getBoundingClientRect();
+          if(end.width && end.top<box.bottom && start.bottom>box.top && end.bottom>box.top && start.top<box.bottom) {
+            const dx=start.x+start.width/2-end.x-end.width/2, dy=start.y+start.height/2-end.y-end.height/2;
+            // A noninteractive copy avoids clipping at either scroll boundary.
+            const copy=target.cloneNode(true);
+            copy.removeAttribute('data-art');
+            Object.assign(copy.style,{position:'fixed',pointerEvents:'none',zIndex:'12',left:end.x+'px',top:end.y+'px',
+              margin:'0',width:end.width+'px',height:end.height+'px',background:'none'});
+            next.append(copy);
+            const a=copy.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+(start.width/end.width)+')'},
+              {transform:'none'}],{duration:page==='result'?355:290,easing:ease});
+            active.add(a);
+            target.style.visibility='hidden';
+            const done=()=>{active.delete(a);copy.remove();target.style.visibility='';};
+            a.finished.then(done,done);
+          }
+        }
+        if(tabs.includes(page) && tabs.includes(from)) {
+          const d=tabs.indexOf(page)>tabs.indexOf(from)?1:-1;
+          animate(list,[{opacity:.55,transform:'translateX('+d*14+'px)'},{opacity:1,transform:'none'}],210);
+        } else if(from!=='process') animate(list,[{opacity:.7},{opacity:1}],170);
+      });
+    }
+
+    function begin(x,y,element) {
+      const edge=element.closest('.dp-edge');
+      const panel=element.closest('.dp-evidence');
+      if(!edge && !panel || element.closest('button,a')) return null;
+      const body=element.closest('.dp-process');
+      if(body && body.scrollTop>0) return null;
+      const node=panel||root().querySelector('.dp-content');
+      return {x,y,node,body,edge:!!edge,started:performance.now(),distance:0};
+    }
+    function move(x,y,event) {
+      const g=drag;
+      if(!g) return;
+      const along=g.edge?x-g.x:y-g.y, across=g.edge?y-g.y:x-g.x;
+      if(!g.node.isConnected) { drag=null; return; }
+      if(!g.moving) {
+        if(Math.max(Math.abs(along),Math.abs(across))<6) return;
+        if(along<0 || along<Math.abs(across)*1.2 || g.body?.scrollTop>0) { drag=null; return; }
+        g.moving=true;
+      }
+      if(event.cancelable) event.preventDefault();
+      g.distance=Math.max(0,along);
+      if(!reduced()) g.node.style.transform='translate'+(g.edge?'X':'Y')+'('+g.distance+'px)';
+    }
+    function end(cancel) {
+      const g=drag;
+      drag=null;
+      if(!g?.moving || !g.node.isConnected) return;
+      const size=g.edge?g.node.clientWidth:g.node.clientHeight;
+      const velocity=g.distance/Math.max(1,performance.now()-g.started);
+      const close=!cancel && (g.distance>size*.32 || g.distance>42 && velocity>.65);
+      const back=g.node.querySelector(g.edge?'.dp-bar [data-dest="back"]':'.dp-grip [data-dest="back"]');
+      const transform=g.node.style.transform;
+      g.node.style.transform='';
+      if(close && back) {
+        returning=true;
+        back.click();
+      } else if(transform) animate(g.node,[{transform},{transform:'none'}],195);
+    }
+    // Touch scroll wins until the evidence is at its top. Do not take over Android's back event.
+    document.addEventListener('touchstart',event=>{
+      if(drag) end(true);
+      const t=event.touches[0];
+      if(event.touches.length===1) drag=begin(t.clientX,t.clientY,event.target);
+    },{passive:true});
+    document.addEventListener('touchmove',event=>{
+      if(!drag) return;
+      const t=event.touches[0];
+      if(event.touches.length!==1 || !event.cancelable) end(true);
+      else move(t.clientX,t.clientY,event);
+    },{passive:false});
+    document.addEventListener('touchend',event=>{
+      if(drag?.moving && event.cancelable) event.preventDefault();
+      end(false);
+    },{passive:false});
+    document.addEventListener('touchcancel',()=>end(true));
+    document.addEventListener('pointerdown',e=>{
+      if(e.pointerType!=='mouse'||e.button!==0) return;
+      drag=begin(e.clientX,e.clientY,e.target);
+      if(drag) e.target.setPointerCapture(e.pointerId);
+    });
+    document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse') move(e.clientX,e.clientY,e);});
+    for(const type of ['pointerup','pointercancel']) document.addEventListener(type,e=>{
+      if(e.pointerType==='mouse') end(type==='pointercancel');
+    });
+    return {beforePaint,toTop(){scroller(root())?.scrollTo({top:0,behavior:reduced()?'instant':'smooth'});}};
+  }
+
   return {create};
 });
