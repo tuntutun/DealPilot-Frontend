@@ -16,14 +16,18 @@ function controller(overrides={}) {
   ui.accept({...base,...overrides});
   return ui;
 }
-test('one Taobao entry includes Tmall and only the latest three unarchived results are shown',()=>{
+test('one Taobao entry includes Tmall, homepage filters all unarchived results in date order',()=>{
   const rows=[0,1,2,3,4].map(i=>({...result,id:String(i).repeat(32),updated:i+1,archived:i===4}));
   const ui=controller({compareRecords:rows});
   const html=ui.render();
   assert.equal((html.match(/class="dp-store"/g)||[]).length,2);
   assert.match(html,/打开淘宝（含天猫）/);
   assert.doesNotMatch(html,/compare-tmall|从天猫购物车发起/);
-  assert.deepEqual([...html.matchAll(/data-dest="result:([a-f0-9]+)"/g)].map(m=>m[1]),[3,2,1].map(i=>rows[i].id));
+  assert.deepEqual([...html.matchAll(/data-dest="result:([a-f0-9]+)"/g)].map(m=>m[1]),[3,2,1,0].map(i=>rows[i].id));
+  ui.action('filter:pending');
+  assert.doesNotMatch(ui.render(),/data-dest="result:/);
+  ui.action('filter:same');
+  assert.equal((ui.render().match(/data-dest="result:/g)||[]).length,4);
   ui.action('records');
   assert.match(ui.render(),/淘宝/);
   assert.doesNotMatch(ui.render(),/天猫|site tm/);
@@ -36,6 +40,17 @@ test('a highlighted saving requires the native exact result, both prices and mat
   assert.match(details(style),/dp-saving/);
   for(const row of [{...style,exact:false},result,{...exact,exact:false},{...exact,qty:2},{...exact,second:null},{...exact,modelKnown:false}])
     assert.doesNotMatch(details(row),/dp-saving/);
+});
+
+test('only a fresh verified result links directly to the cheaper cart, in either direction',()=>{
+  const exact={...result,savingCents:360};
+  assert.match(details(exact),/data-native="compare-target"/);
+  assert.match(details({...exact,first:exact.second,second:exact.first}),/data-native="compare-source"/);
+  for (const time of [Date.now()-600000,undefined,Date.now()+600000]) {
+    const html=details({...exact,first:{...quote,time}});
+    assert.doesNotMatch(html,/data-native="compare-(source|target)"/);
+    assert.match(html,/按此规格再比/);
+  }
 });
 
 function details(row) {
