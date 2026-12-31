@@ -95,10 +95,10 @@ try{
     assert.equal(await page.locator('.dp-store').count(),2);
     for(const command of ['taobao','jd']) await assertCommand(command);
     assert.equal(await page.locator('[data-native="compare-tmall"]').count(),0);
-    assert.equal(await page.locator('.dp-tag,.dp-wordmark img').evaluateAll(imgs=>imgs.length===2 && imgs.every(i=>i.naturalWidth>0)),true);
+    assert.ok(await page.locator('.dp-wordmark img').evaluate(img=>img.naturalWidth>0));
     assert.equal(await page.getByText('查优惠').count(),0);
-    assert.equal(await page.locator('.dp-tag').getAttribute('src'),'/assets/cart-bag.webp');
-    assert.equal(await page.locator('.dp-nav .on').evaluate(el=>getComputedStyle(el).color),'rgb(8, 110, 106)');
+    assert.equal(await page.locator('.dp-status h2').innerText(),'购物车比价');
+    assert.equal(await page.locator('.dp-home .dp-record-tabs .on').evaluate(el=>getComputedStyle(el).color),'rgb(8, 110, 106)');
     await noOverflow();await shot('cart-first');
     await openCartView('guide');
     const steps=await page.locator('.dp-scroll').innerText();
@@ -144,21 +144,26 @@ try{
     await assertCommand('pause',current.id);
     await mode({compareRecords:[{...row,id:current.id},...compareRecords]});
     await assertCommand('repeat',current.id);
-    await openCartView('records');await openCartView('home');
+    await androidBack();await openCartView('home');
   });
   await check('native route can open a real result with price evidence, platform links and narrow-screen navigation',async()=>{
     await mode({compareRecords,compareRoute:'result:'+row.id});
-    assert.equal(await page.locator('#dp h2').innerText(),row.summary);
+    assert.equal(await page.locator('#dp h2').innerText(),'京东购物车合计');
     assert.equal(await page.locator('.dp-saving small').innerText(),'京东便宜');
     assert.equal(await page.locator('#dp').evaluate(el=>getComputedStyle(el).color),'rgb(16, 36, 36)');
-    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(184, 248, 220)');
+    assert.equal(await page.locator('.dp-saving strong').evaluate(el=>getComputedStyle(el).color),'rgb(8, 110, 106)');
+    assert.equal(await page.locator('.dp-total').innerText(),'¥6,799');
+    await assertCommand('target',row.id);
     await noOverflow();await shot('cart-result');await assertCommand('repeat',row.id);
     for(const side of ['source','target']) {
       await openCartView('snapshot:'+side);await assertCommand(side,row.id);
       await noOverflow();await shot('cart-snapshot-'+side);await androidBack();
     }
     await openCartView('process');
-    assert.match(await page.locator('#dp .dp-policy').innerText(),/淘宝 ¥6,999 · 京东 ¥6,799/);
+    assert.deepEqual(await page.locator('.dp-process .dp-fact b').allTextContents(),['淘宝','¥6,999','京东','¥6,799']);
+    assert.ok(await page.locator('.dp-process .dp-policy').innerText().then(t=>t.includes(row.summary) && t.includes(row.detail)));
+    await page.locator('.dp-process summary').click();
+    assert.equal(await page.locator('.dp-process details[open] .dp-event').count(),2);
     await noOverflow();await shot('cart-process');await androidBack();
     await resize(320,640);await noOverflow();await shot('cart-result320');
     await mode({compareRecords:[{...row,first:{...quote,cents:1914467},savingCents:1234567}],compareRoute:'result:'+row.id});

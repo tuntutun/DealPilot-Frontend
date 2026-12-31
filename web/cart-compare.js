@@ -62,18 +62,16 @@
       `<svg viewBox="0 0 180 200"><use href="/assets/cart-categories.svg#p${category}"/></svg>`;
     return `<span class="dp-mini-art dp-category" data-art="${h.id}" aria-hidden="true">${art}</span>`;
   }
-  const filters={all:'全部',same:'同款',near:'平替',pending:'待核实'};
+  const filters={all:'全部',same:'同款',near:'近似款',pending:'待核实'};
   function category(h) {
     if (comparable(h)) return 'same';
     return !h.legacy && h.status==='done' && h.exact===false && hasPrice(h.first) &&
       hasPrice(h.second) && validCount(h.qty) && h.first.qty===h.qty && h.second.qty===h.qty &&
       /近似款|平替|规格或款式有差异/.test(h.summary||'')?'near':'pending';
   }
-  function prices(h,mini) {
+  function prices(h) {
     const pair=[[h.source,h.first],[h.target,h.second]].filter(([site,q])=>sites[site] && hasPrice(q));
-    if (mini && saving(h)) pair.sort((a,b)=>a[1].cents-b[1].cents);
-    const visible=mini && category(h)!=='near'?pair.slice(0,1):pair;
-    return '<span class="dp-prices">'+visible.map(([site,q])=>`<span aria-label="${sites[site]} ${money(q.cents)}">${logo(site,true)}${money(q.cents)}</span>`).join('')+'</span>';
+    return '<span class="dp-prices">'+pair.map(([site,q])=>`<span aria-label="${sites[site]} ${money(q.cents)}">${logo(site,true)}${money(q.cents)}</span>`).join('')+'</span>';
   }
   const chevron = icon('ChevronRight',16,'dp-next');
   const spread = '<span class="spread"></span>';
@@ -92,7 +90,7 @@
 
   function create(esc) {
     let n={}, current=null, rows=[], page='home', stack=[], sheet='', detail='', archived=false, guideIndex=-1;
-    let filter='all';
+    let filter='all', homeFilter='all';
     const motion=typeof document==='undefined'?null:cartMotion();
     const record = () => rows.find(h=>h.id===detail);
     const ready = () => n.accessibilityConnected===true && n.overlayGranted===true && n.compareEnabled===true;
@@ -105,15 +103,37 @@
       : ['compare','开启悬浮比价','开启悬浮比价','进入购物车后，点「比价」球发起比价。'];
     const stateHint = () => ({chat:'已有任务占用设备',queued:'有任务正在排队',running:'比价任务进行中'})[n.compareState]||'正在连接手机';
     const summary = h => `<div class="dp-summary">${artwork(h.source)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>`;
-    function tile(h,mini=false) {
-      const saved=mini?saving(h):'';
-      const kind=category(h);
-      const text=kind==='near'?'平替 · 分别查看价格':verdict(h);
+    function tile(h) {
+      const text=category(h)==='near'?'近似款 · 分别查看价格':verdict(h);
       return button('result:'+h.id,`${picture(h)}<span class="dp-capt"><b>${esc(name(h))}</b>
-        <small>${esc(specText(h,h.unit)||statuses[h.status])}</small>${prices(h,mini)}
-        ${saved?'':'<span class="dp-difference">'+esc(text)+'</span>'}</span>
-        ${saved||'<span class="dp-age">'+when(h.updated||h.started)+chevron+'</span>'}`,
-        'dp-tile'+(mini?' dp-tile-home':''));
+        <small>${esc(specText(h,h.unit)||statuses[h.status])}</small>${prices(h)}
+        <span class="dp-difference">${esc(text)}</span></span>
+        <span class="dp-age">${when(h.updated||h.started)}${chevron}</span>`,'dp-tile');
+    }
+    function historyLine(h) {
+      const kind=category(h), same=kind==='same', tie=same && h.first.cents===h.second.cents;
+      const lower=same && h.first.cents<h.second.cents?'source':'target';
+      const amount=saving(h);
+      let title='待核实',note=when(h.updated||h.started);
+      if (amount) {
+        title=sites[h[lower]]+' '+money(lower==='source'?h.first.cents:h.second.cents);
+        note=`<span class="dp-saving">低 <strong>${money(h.savingCents)}</strong></span>`;
+      } else if (tie) {
+        title='两边同价';note=money(h.first.cents);
+      } else if (same) {
+        title='同款';note='查看合计';
+      } else if(kind==='near') {
+        title='近似款';note='规格有差异';
+      } else if(hasPrice(h.first)!==hasPrice(h.second) && h.target) {
+        note='缺'+sites[hasPrice(h.first)?h.target:h.source]+'合计';
+      } else if (h.status!=='done' && h.status!=='partial') title=statuses[h.status];
+      return button('result:'+h.id,`${picture(h)}<span class="dp-capt"><b>${esc(name(h))}</b>
+        <small>${esc(specText(h,h.unit)||statuses[h.status])}</small></span>
+        <span class="dp-out"><b>${title}</b><small>${note}</small></span>`,'dp-tile dp-tile-home');
+    }
+    function filterTabs(active) {
+      return `<div class="dp-record-tabs" role="group" aria-label="筛选比价记录">${Object.entries(filters).map(([id,label])=>
+        button('filter:'+id,label,active===id?'on':'',`aria-pressed="${active===id}"`)).join('')}</div>`;
     }
     const liveTile = h => button('task',`${artwork(h.source)}<span class="dp-capt"><b>${statuses[h.status]} · ${esc(name(h))}</b><small>${esc(h.reason||h.progress)}</small><span class="dp-difference">查看当前任务</span></span>${chevron}`,'dp-tile dp-live');
 
@@ -129,8 +149,8 @@
         body=copy;
         actions=native(command,label,'dp-dark');
       } else if(canOpen()) {
-        title='同款哪边<br>更便宜？';
-        body='比到手价，也帮你找平替';
+        title='购物车比价';
+        body='进购物车只勾选一行，再点「比价」悬浮球。';
         actions=['tb','jd'].map(p=>native(storeLink[p],logo(p)+'<b>'+sites[p]+'购物车</b>'+icon('ArrowRight',14),'dp-store','',
           'aria-label="打开'+(p==='tb'?'淘宝（含天猫）':sites[p])+'"')).join('');
       } else {
@@ -139,22 +159,21 @@
         actions=n.compareState==='chat'?native('compare-pause','暂停已有任务','dp-dark'):'';
       }
       return `<section class="dp-launch ${canOpen()?'is-ready':''}">
-        <span class="dp-arc"></span><img class="dp-tag" src="/assets/cart-bag.webp" alt="">
         <div class="dp-status" role="status"><h2>${title}</h2><p>${body}</p></div>
         ${actions?'<div class="dp-launch-actions">'+actions+'</div>':''}
         ${n.compareNotice?'<p class="dp-notice">'+esc(n.compareNotice)+'</p>':''}</section>`;
     }
     function home() {
-      const recent=rows.filter(h=>!h.archived).slice(0,3);
-      const status=ready()?'悬浮球已开启':'悬浮球待设置';
+      const recent=rows.filter(h=>!h.archived && (homeFilter==='all'||category(h)===homeFilter));
+      const empty=homeFilter==='all'?'完成比价后可在这里回看。':'还没有'+filters[homeFilter]+'比价记录';
       return `<div class="dp-top">${button('drawer',brand+'<strong>DealPilot</strong>','dp-wordmark','aria-label="打开任务侧栏"')}${spread}
-        ${button('guide',icon('BookOpen',20),'dp-icon','aria-label="使用指南"')}
-        ${button('permissions',icon('Settings',20)+(ready()?'':'<i class="dp-dot"></i>'),'dp-icon dp-settings','aria-label="权限设置，'+status+'"')}</div>
-        <div class="dp-scroll dp-home">
-        ${launch()}
-        <div class="dp-section-bar"><h3>最近比价</h3>${button('records','全部记录'+chevron)}</div>
-        <section class="dp-recent">${recent.map(h=>tile(h,true)).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+'完成比价后可在这里回看。</div>'}</section>
-        </div>${tabs('home')}`;
+        ${!ready()?button('permissions',icon('Settings',20)+'<i class="dp-dot"></i>','dp-icon dp-settings','aria-label="权限设置"'):''}
+        ${button('guide',icon('Help',21),'dp-icon','aria-label="使用指南"')}</div>
+        <div class="dp-scroll dp-home">${launch()}
+        <div class="dp-section-bar"><h3>${button('records','比价记录'+chevron,'','aria-label="全部比价记录与归档"')}</h3></div>
+        ${filterTabs(homeFilter)}
+        <section class="dp-recent">${recent.map(historyLine).join('')||'<div class="dp-none dp-first">'+icon('ShoppingCart',28)+empty+'</div>'}</section>
+        </div>`;
     }
 
     function guide() {
@@ -212,8 +231,7 @@
       const live=!archived && current && ['all','pending'].includes(filter);
       return `<div class="dp-record-title"><h2>${archived?'已归档':'比价记录'}</h2>${spread}
         ${button(archived?'active':'archived',icon(archived?'ArchiveRestore':'Archive',16)+(archived?'返回记录':'已归档'))}</div>
-        <div class="dp-record-tabs">${Object.entries(filters).map(([id,label])=>
-          button('filter:'+id,label,filter===id?'on':'',`aria-pressed="${filter===id}"`)).join('')}</div>
+        ${filterTabs(filter)}
         <div class="dp-scroll dp-record-list">${live?liveTile(current):''}
         ${items.map(h=>`<div class="dp-record"><div class="dp-row">${direction(h)}${spread}${more(h)}</div>${tile(h)}</div>`).join('')}
         ${!items.length&&!live?`<div class="dp-none">${icon('Archive',30)}还没有${filter==='all'?(archived?'已归档的':''):filters[filter]}比价记录</div>`:''}
@@ -246,53 +264,59 @@
     function result(h) {
       const both=comparable(h);
       const lower=both && h.first.cents!==h.second.cents ? (h.first.cents<h.second.cents?'source':'target') : '';
-      const stale=[h.first,h.second].some(q=>hasPrice(q) && validCount(q.time) && Date.now()-q.time>=600000);
+      const stale=[h.first,h.second].some(q=>hasPrice(q) && (!validCount(q.time) || q.time>Date.now() || Date.now()-q.time>=600000));
+      const amount=saving(h);
+      const tie=both && h.first.cents===h.second.cents;
+      const cheapest=lower==='target'?h.second:h.first;
       const card=(q,side)=>{
         const p=h[side],better=side===lower,valid=hasPrice(q);
         if(!p) return '<p class="dp-copy">旧记录没有保存目标平台。</p>';
-        const content=`<span class="dp-row">${logo(p)}<b>${sites[p]}</b>${better?'<em>合计更低</em>':''}${spread}<strong>${money(q?.cents)}</strong>${valid?chevron:''}</span>
-          <span class="dp-money-product">${esc([q?.name,specText(q,h.unit)].filter(Boolean).join(' · ')||'未确认商品')}</span>
-          <small>${esc(side==='source'?'原购物车':h.effect||'目标购物车')}${valid&&when(q.time)?' · '+when(q.time,true)+' 核价':''}</small>`;
-        return valid?button('snapshot:'+side,content,'dp-money'+(better?' better':'')):`<div class="dp-money">${content}</div>`;
+        const ref=both?'':[q?.name,specText(q,h.unit)].filter(Boolean).join(' · ');
+        const desc=[ref,valid?when(q.time,true):'待重新核对'].filter(Boolean).join(' · ');
+        const content=`${logo(p)}<span><b>${sites[p]}购物车合计</b><small>${esc(desc)}</small></span><strong>${valid?money(q.cents):'未核实'}</strong>`;
+        return valid?button('snapshot:'+side,content,'dp-money'+(better?' better':''),better?'aria-label="'+sites[p]+'合计更低 '+money(q.cents)+'，查看快照"':'')
+          :`<div class="dp-money">${content}</div>`;
       };
+      const goCart=amount && !stale && canOpen();
       const again=h.legacy?button('home','返回比价首页','dp-dark'):current?button('task','返回当前任务','dp-dark'):!ready()?button('permissions','去开启权限','dp-dark'):
-        canOpen()?operation(h,'repeat',h.modelKnown && list(h.specs).length?'按此规格再比':'重新确认规格'):button('home','返回比价首页','dp-dark');
-      const explanation=h.detail||h.reason;
-      const amount=saving(h);
+        canOpen()?operation(h,'repeat',icon('Repeat',16)+(h.modelKnown && list(h.specs).length?'按此规格再比':'重新确认规格'),goCart?'dp-recheck':'dp-dark'):button('home','返回比价首页','dp-dark');
+      const head=amount||tie?`<h2 class="dp-cert">${icon('Checks',17)}${tie?'两边同价':sites[h[lower]]+'购物车合计'}</h2>
+        <div class="dp-total">${money(cheapest.cents)}</div>${amount?'<div class="dp-lead">同款同规格 · '+amount+'</div>':'<p>同款、同规格、同数量，合计一致。</p>'}`:'';
+      const note=h.detail||h.reason;
       return `<div class="dp-edge" aria-hidden="true"></div>${bar('比价结果',more(h))}<div class="dp-scroll dp-result">
-        <section class="dp-result-head">
-        <div class="dp-verdict${amount && money(h.savingCents).length>6?' dp-wide-price':''}">
-        ${amount || '<h2>'+esc(verdict(h))+'</h2>'}
-        <div class="dp-hintline">${when(h.updated||h.started)} · ${both?'已核价':h.legacy && h.status==='interrupted'?'已中断':statuses[h.status]}${h.archived?' · 已归档':''}</div>
-        </div>
-        ${picture(h)}
-        </section>
+        <section class="dp-result-head">${head||'<h2>'+esc(verdict(h))+'</h2>'}
+        ${!both?'<div class="dp-hintline">'+when(h.updated||h.started)+' · '+statuses[h.status]+'</div>':''}
+        ${h.archived?'<small>已归档</small>':''}</section>
         <section class="dp-result-info">
-        <div class="dp-summary"><div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div>${spread}
-          <span class="dp-kind">${both?'同款同规格':filters[category(h)]}</span></div>
-        ${amount?'<h2 class="dp-verified">'+esc(verdict(h))+'</h2>':''}
-        ${explanation?'<p class="dp-copy">'+esc(explanation)+'</p>':''}
-        ${h.reason&&h.reason!==explanation?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
+        <div class="dp-summary">${picture(h)}<div><b>${esc(name(h))}</b><p>${esc(specText(h,h.unit)||'规格待确认')}</p></div></div>
+        ${!both&&note?'<p class="dp-copy">'+esc(note)+'</p>':''}
+        ${h.reason&&h.reason!==note?'<p class="dp-copy">'+esc(h.reason)+'</p>':''}
         ${lower==='target'?card(h.second,'target')+card(h.first,'source'):card(h.first,'source')+card(h.second,'target')}
-        ${stale?'<p class="dp-stale">已超过 10 分钟，建议再核一次价格。</p>':''}
-        ${link('process','核价依据与过程',esc(h.effect||'查看操作记录'),'ListChecks')}</section>
-        </div><div class="dp-footer">${button('records','全部记录','dp-light')}${again}</div>`;
+        ${stale?'<p class="dp-stale">价格已超过 10 分钟或核价时间不明，建议再核一次。</p>':''}
+        ${h.effect?'<div class="dp-fact"><b>'+(sites[h.target]||'目标')+'购物车</b><span>'+esc(h.effect)+'</span></div>':''}
+        ${button('process','<b>核价依据</b>'+spread+when(h.updated||h.started)+chevron,'dp-fact')}</section>
+        </div><div class="dp-footer dp-result-actions">
+        ${goCart?operation(h,lower,'去'+sites[h[lower]]+'购物车'+icon('ArrowRight',17)):''}${again}</div>`;
     }
     function process(h) {
       const a=h.first?.cents,b=h.second?.cents;
       const breakdown=comparable(h)?sites[h.source]+' '+money(a)+' · '+sites[h.target]+' '+money(b):'仅列出已确认的价格，不推算价差。';
       const entries=list(h.events).filter(Boolean);
+      const evidence=[[h.source,h.first],[h.target,h.second]].filter(([p])=>sites[p]).map(([p,q])=>
+        `<div class="dp-fact">${logo(p,true)}<b>${sites[p]}</b><span>${when(q?.time,true)}</span>${spread}<b>${hasPrice(q)?money(q.cents):'未核实'}</b></div>`).join('');
       return `<div class="dp-underlay" inert aria-hidden="true">${result(h)}</div>
         <div class="dp-shade" data-action="cart-view" data-dest="back"></div>
-        <section class="dp-evidence" role="dialog" aria-label="核价依据与过程" aria-modal="true">
-        <div class="dp-grip"><b>核价依据与过程</b>${spread}${button('back',icon('X',20),'dp-icon','aria-label="关闭核价依据"')}</div>
+        <section class="dp-evidence" role="dialog" aria-label="核价依据" aria-modal="true">
+        <div class="dp-grip"><b>核价依据</b>${spread}${button('back',icon('X',20),'dp-icon','aria-label="关闭核价依据"')}</div>
         <div class="dp-scroll dp-process">
-        <div class="dp-policy"><b>${esc(verdict(h))}</b><p>${breakdown}</p></div>
-        <h3>本次操作${Number.isSafeInteger(h.calls)?' · 模型调用 '+h.calls+' 次':''}</h3>
+        <b>${esc([name(h),specText(h,h.unit)].filter(Boolean).join(' · '))}</b>${evidence}
+        <div class="dp-policy"><b>${esc(verdict(h))}</b><p>${esc(h.detail||breakdown)}</p></div>
+        ${h.effect?'<p class="dp-copy">'+esc(h.effect)+'</p>':''}
+        <details><summary>查看操作记录${Number.isSafeInteger(h.calls)?' · 模型调用 '+h.calls+' 次':''}</summary>
         ${entries.map(entry=>`<div class="dp-event"><div class="dp-event-meta"><small>${when(entry.time,true)}</small>${['tb','jd','tm'].includes(entry.site)?sites[entry.site]:''}
           ${entry.kind?`<i class="${String(entry.kind).startsWith('模型')?'ai':''}">${esc(entry.kind==='legacy'?'旧版':entry.kind)}</i>`:''}</div>
           <strong>${esc(entry.title)}</strong>${entry.note?'<p>'+esc(entry.note)+'</p>':''}</div>`).join('')||'<p class="dp-copy">未记录更多过程。</p>'}
-        <p class="dp-caption">任务 ${h.id.slice(0,10)}</p></div></section>`;
+        <p class="dp-caption">任务 ${h.id.slice(0,10)}</p></details></div></section>`;
     }
     function snapshot(h) {
       const source=page==='source',q=source?h.first:h.second,p=h[page];
@@ -358,7 +382,12 @@
       const [cmd,arg]=String(value).split(':');
       if(cmd===page && !sheet && ['home','me','records'].includes(page)) { motion?.toTop(); return; }
       switch(cmd) {
-        case 'filter': if (page==='records' && Object.prototype.hasOwnProperty.call(filters,arg)) filter=arg; break;
+        case 'filter':
+          if(Object.prototype.hasOwnProperty.call(filters,arg)) {
+            if(page==='records') filter=arg;
+            if(page==='home') homeFilter=arg;
+          }
+          break;
         case 'back': back(); break;
         case 'dismiss': sheet=''; break;
         case 'drawer': sheet='drawer'; break;
@@ -410,7 +439,7 @@
       const h=page==='task'?current:record();
       if(!h && ['task','result','process','source','target'].includes(page)) go('home');
       const overlay=sheet?modal():'';
-      const key=page==='records'?[page,filter,archived].join(':'):h&&['result','source','target','process'].includes(page)?page+':'+h.id:page;
+      const key=page==='home'?'home:'+homeFilter:page==='records'?[page,filter,archived].join(':'):h&&['result','source','target','process'].includes(page)?page+':'+h.id:page;
       motion?.beforePaint(page,key,detail);
       return `<div id="dp" data-scroll-key="${key}" data-page="${page}" data-ui-key="cart-${page}">
         <div class="dp-content" ${overlay?'inert':''}>${views[page](h)}</div>${overlay}</div>`;

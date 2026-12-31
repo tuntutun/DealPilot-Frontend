@@ -10,6 +10,10 @@ export async function checkCartNavigation({page,mode,row,openCartView,androidBac
   }));
   await mode({compareRecords:records});
   await shot('cart-navigation');
+  await openCartView('filter:near');
+  assert.equal(await page.locator('.dp-tile-home').count(),5);
+  assert.equal(await page.locator('.dp-home .dp-saving').count(),0);
+  await openCartView('filter:all');
   await openCartView('records');
   for (const [key,count] of [['pending',1],['near',5],['same',10],['all',16]]) {
     await openCartView('filter:'+key);
@@ -42,6 +46,7 @@ export async function checkCartNavigation({page,mode,row,openCartView,androidBac
     await settle();
   };
   const panel=page.locator('.dp-process');
+  await panel.locator('summary').click();
   await panel.evaluate(el=>{el.scrollTop=180;});
   const box=await panel.boundingBox();
   await drag(90,box.y+10,0,200);
